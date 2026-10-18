@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>modelo1</name>
+  <version>0.0.1</version>
+  <description>URDF exported from FreeCAD</description>
+  <maintainer email="user@todo.todo">user</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

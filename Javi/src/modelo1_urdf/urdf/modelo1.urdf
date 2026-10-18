@@ -1,0 +1,127 @@
+<?xml version="1.0"?>
+<robot name="modelo1">
+  <link name="ventosa001">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://modelo1/meshes/ventosa.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://modelo1/meshes/ventosa.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0.01" rpy="0 0 0"/>
+      <mass value="0.0175301"/>
+      <inertia ixx="1.5704e-06" ixy="0" ixz="0" iyy="1.5704e-06" iyz="0" izz="1.97213e-06"/>
+    </inertial>
+  </link>
+  <link name="extremo001">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 -0.677169"/>
+      <geometry><mesh filename="package://modelo1/meshes/extremo.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 -0.677169"/>
+      <geometry><mesh filename="package://modelo1/meshes/extremo.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 0.0125" rpy="0 0 -0.677169"/>
+      <mass value="0.0465"/>
+      <inertia ixx="5.90938e-06" ixy="0" ixz="0" iyy="1.21094e-05" iyz="0" izz="1.3175e-05"/>
+    </inertial>
+  </link>
+  <link name="medio001">
+    <visual>
+      <origin xyz="0.0145 -0.0137749 0.015" rpy="1.5708 0 2.38183"/>
+      <geometry><mesh filename="package://modelo1/meshes/medio.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.0145 -0.0137749 0.015" rpy="1.5708 0 2.38183"/>
+      <geometry><mesh filename="package://modelo1/meshes/medio.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0231094 -0.00471242 0.015" rpy="1.5708 0 2.38183"/>
+      <mass value="0.0372"/>
+      <inertia ixx="4.7275e-06" ixy="0" ixz="0" iyy="6.8975e-06" iyz="0" izz="7.75e-06"/>
+    </inertial>
+  </link>
+  <link name="medio002">
+    <visual>
+      <origin xyz="-0.00164637 -0.0199321 -0.015" rpy="1.5708 0 -1.65321"/>
+      <geometry><mesh filename="package://modelo1/meshes/medio.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="-0.00164637 -0.0199321 -0.015" rpy="1.5708 0 -1.65321"/>
+      <geometry><mesh filename="package://modelo1/meshes/medio.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="-0.014104 -0.0189031 -0.015" rpy="1.5708 0 -1.65321"/>
+      <mass value="0.0372"/>
+      <inertia ixx="4.7275e-06" ixy="0" ixz="0" iyy="6.8975e-06" iyz="0" izz="7.75e-06"/>
+    </inertial>
+  </link>
+  <link name="extremo002">
+    <visual>
+      <origin xyz="0.0344932 0.00776 0.015" rpy="1.5708 0 -0.564111"/>
+      <geometry><mesh filename="package://modelo1/meshes/extremo.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0.0344932 0.00776 0.015" rpy="1.5708 0 -0.564111"/>
+      <geometry><mesh filename="package://modelo1/meshes/extremo.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0278099 -0.00280331 0.015" rpy="1.5708 0 -0.564111"/>
+      <mass value="0.0465"/>
+      <inertia ixx="5.90938e-06" ixy="0" ixz="0" iyy="1.21094e-05" iyz="0" izz="1.3175e-05"/>
+    </inertial>
+  </link>
+  <link name="ventosa002">
+    <visual>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry><mesh filename="package://modelo1/meshes/ventosa.stl" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.02" rpy="0 0 0"/>
+      <geometry><mesh filename="package://modelo1/meshes/ventosa.stl" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+      <mass value="0.0175301"/>
+      <inertia ixx="1.5704e-06" ixy="0" ixz="0" iyy="1.5704e-06" iyz="0" izz="1.97213e-06"/>
+    </inertial>
+  </link>
+
+  <joint name="Revolute" type="revolute">
+    <parent link="ventosa001"/>
+    <child link="extremo001"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="10" velocity="1"/>
+  </joint>
+  <joint name="Revolute004" type="revolute">
+    <parent link="extremo001"/>
+    <child link="medio001"/>
+    <origin xyz="0.0100849 -0.027355 0.025" rpy="-1.5708 0 -0.677169"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="10" velocity="1"/>
+  </joint>
+  <joint name="Revolute007" type="revolute">
+    <parent link="medio001"/>
+    <child link="medio002"/>
+    <origin xyz="0.0462187 -0.00942483 0.03" rpy="0 0 2.38183"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="10" velocity="1"/>
+  </joint>
+  <joint name="Revolute008" type="revolute">
+    <parent link="medio002"/>
+    <child link="extremo002"/>
+    <origin xyz="-0.0282079 -0.0378063 -0.03" rpy="0 0 -1.65321"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.14159" upper="3.14159" effort="10" velocity="1"/>
+  </joint>
+  <joint name="Fixed002" type="fixed">
+    <parent link="extremo002"/>
+    <child link="ventosa002"/>
+    <origin xyz="0.0344932 0.00776 0.015" rpy="1.5708 0 -0.564111"/>
+  </joint>
+</robot>
