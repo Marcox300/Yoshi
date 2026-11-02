@@ -1,0 +1,5 @@
+# Saltarín simulation, Python >= 3.10:   pip install -r requirements.txt   (or: uv pip install -r requirements.txt)
+# Not pip packages: FreeCAD 1.x (FreeCADCmd, only for export_meshes.py) and ffmpeg (only for the videos).
+mujoco>=3.3,<4        # tested with 3.15 and 3.17
+numpy>=2.0
+imageio>=2.30         # render_still.py only

@@ -1,0 +1,193 @@
+{
+ "mass": {
+  "total_g": 869.2,
+  "moving_g": 72.0,
+  "com_mm": [
+   24.1,
+   0.4,
+   73.1
+  ],
+  "com_off_thrust_mm": 6.9,
+  "battery_shift_mm": [
+   0.0,
+   0.0
+  ],
+  "foot_x_mm": -16.7,
+  "tilt_deg": 25.0,
+  "foot_sole_mm": 2.0,
+  "leg_feet_below_skids_mm": {
+   "l": 3.2,
+   "r": 3.1
+  },
+  "chassis_len_wid_mm": [
+   132.07,
+   140.06
+  ]
+ },
+ "mass_groups": {
+  "launcher frame": 232.2,
+  "winch motor + pulley": 100.0,
+  "latch (SG90, hook, bracket)": 19.0,
+  "moving part (carriage, LM8SUU, struts, foot, 1/3 bands)": 72.0,
+  "plate": 54.0,
+  "wedge": 89.0,
+  "skids": 26.0,
+  "battery": 150.0,
+  "electronics + wiring + screws": 75.0,
+  "legs (side plates, links, N20s)": 52.0
+ },
+ "size": {
+  "still": {
+   "x": [
+    -66.0,
+    85.3
+   ],
+   "y": [
+    -92.0,
+    92.0
+   ],
+   "z": [
+    0.0,
+    221.9
+   ],
+   "size": [
+    151.3,
+    184.0,
+    221.9
+   ]
+  },
+  "walking": {
+   "x": [
+    -66.0,
+    85.3
+   ],
+   "y": [
+    -92.0,
+    92.0
+   ],
+   "z": [
+    -4.2,
+    221.9
+   ],
+   "size": [
+    151.3,
+    184.0,
+    226.2
+   ]
+  },
+  "box_mm": 250.0,
+  "margin_mm": [
+   98.7,
+   66.0,
+   28.1
+  ],
+  "fits": true
+ },
+ "walk_vs_leg_drop": [
+  {
+   "drop_mm": 0.0,
+   "speed_mm_s": 35.7,
+   "slip": 0.33,
+   "heading_deg": -12.6,
+   "bob_mm": 2.0
+  },
+  {
+   "drop_mm": 1.0,
+   "speed_mm_s": 36.7,
+   "slip": 0.31,
+   "heading_deg": -17.5,
+   "bob_mm": 2.7
+  },
+  {
+   "drop_mm": 2.0,
+   "speed_mm_s": 40.3,
+   "slip": 0.25,
+   "heading_deg": -21.7,
+   "bob_mm": 3.5
+  },
+  {
+   "drop_mm": 2.5,
+   "speed_mm_s": 38.8,
+   "slip": 0.27,
+   "heading_deg": -20.0,
+   "bob_mm": 3.8
+  },
+  {
+   "drop_mm": 3.0,
+   "speed_mm_s": 34.2,
+   "slip": 0.36,
+   "heading_deg": -13.6,
+   "bob_mm": 4.4
+  }
+ ],
+ "gap_sweep": [
+  {
+   "gap": 60,
+   "outcome": "fail",
+   "tilt": 15
+  },
+  {
+   "gap": 90,
+   "outcome": "messy",
+   "tilt": 123
+  },
+  {
+   "gap": 120,
+   "outcome": "clean",
+   "tilt": 11
+  },
+  {
+   "gap": 150,
+   "outcome": "clean",
+   "tilt": 16
+  },
+  {
+   "gap": 180,
+   "outcome": "clean",
+   "tilt": 23
+  },
+  {
+   "gap": 210,
+   "outcome": "clean",
+   "tilt": 26
+  },
+  {
+   "gap": 240,
+   "outcome": "messy",
+   "tilt": 40
+  },
+  {
+   "gap": 270,
+   "outcome": "messy",
+   "tilt": 44
+  },
+  {
+   "gap": 300,
+   "outcome": "messy",
+   "tilt": 85
+  }
+ ],
+ "robust": [
+  {
+   "gap": 150,
+   "clean": 32,
+   "wall": 26,
+   "messy": 23,
+   "fail": 19
+  },
+  {
+   "gap": 180,
+   "clean": 38,
+   "wall": 23,
+   "messy": 27,
+   "fail": 12
+  },
+  {
+   "gap": 210,
+   "clean": 27,
+   "wall": 24,
+   "messy": 37,
+   "fail": 12
+  }
+ ]
+}
