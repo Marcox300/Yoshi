@@ -91,8 +91,10 @@ class Sim:
 
 # -------------------------------------------------------------- jump run
 def run_jump(gap=None, with_step=True, t_settle=0.4, t_end=2.5, record_every=0.002, frames=None, yaw0_deg=0.0,
-             **over):
-    """Fire from standing. yaw0_deg: robot not square to the riser (rotated about its foot)."""
+             approach=None, **over):
+    """Fire from standing. yaw0_deg: robot not square to the riser (rotated about its foot).
+    approach=dict(fire_gap=180, lock=True, mismatch=0.0): instead, walk from STEP_GAP and fire on the move as soon
+    as the ToF reads fire_gap (legs wherever they are, no parking); the leg motors brake at the shot."""
     if gap is not None:
         over["STEP_GAP"] = gap
     s = Sim(with_step=with_step, **over)
@@ -103,7 +105,21 @@ def run_jump(gap=None, with_step=True, t_settle=0.4, t_end=2.5, record_every=0.0
         mujoco.mj_forward(m, d)
     dt = m.opt.timestep
     s.step(int(t_settle / dt))
+    walker = None
+    if approach:
+        from walk_sim import Walker
+        walker = Walker(s, lock=approach.get("lock", True), mismatch=approach.get("mismatch", 0.0), reset=False)
+        tof_x = c["TOF"]["x"] - c["CHASSIS"]["len"] / 2
+        t_max = d.time + 30.0
+        while d.time < t_max:
+            walker.drive(1, 1)
+            s.step()
+            if 0 < s.tof_mm() and s.tof_mm() + tof_x <= approach["fire_gap"]:
+                break
+        walker.drive(0, 0)
+        mujoco.mj_forward(m, d)
     com0 = s.com()
+    gap_fired = s.tof_mm() + c["TOF"]["x"] - c["CHASSIS"]["len"] / 2
     s.fire()
     t_fire = d.time
     rec = []
@@ -151,7 +167,7 @@ def run_jump(gap=None, with_step=True, t_settle=0.4, t_end=2.5, record_every=0.0
     rec = np.array(rec)
     com_end = s.com() * 1000
     E = band_energy(c)
-    res = dict(gap=c["STEP_GAP"], pin=c["PIN"], mass_g=s.M * 1000, band_J=E,
+    res = dict(gap=c["STEP_GAP"] if not approach else gap_fired, pin=c["PIN"], mass_g=s.M * 1000, band_J=E,
                takeoff_ms=None if takeoff is None else takeoff * 1000)
     if takeoff is not None:
         v = np.linalg.norm(v_take)

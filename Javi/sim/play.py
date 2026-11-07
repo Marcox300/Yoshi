@@ -29,10 +29,12 @@ ap.add_argument("--gap", type=float, default=300, help="chassis front to riser a
 ap.add_argument("--loop", type=float, default=75, help="band strand rest length, mm")
 ap.add_argument("--pin", type=int, default=3, help="base pin height 1 (top) .. 3 (bottom)")
 ap.add_argument("--flat", action="store_true", help="no step")
-ap.add_argument("--rpm", type=float, default=100)
+ap.add_argument("--rpm", type=float, default=None, help="leg motor no-load rpm (default: the motor's)")
+ap.add_argument("--legs", default="fourbar", choices=("fourbar", "hexapod"))
+ap.add_argument("--motor", default="n20", choices=("n20", "tt"))
 args = ap.parse_args()
 
-over = dict(STEP_GAP=args.gap, BAND_L0=args.loop, PIN=args.pin, N20_RPM=args.rpm)
+over = dict(STEP_GAP=args.gap, BAND_L0=args.loop, PIN=args.pin, LEG_RPM=args.rpm, LEGS=args.legs, LEG_MOTOR=args.motor)
 
 
 def new():

@@ -1,0 +1,704 @@
+{
+ "fourbar+n20": {
+  "mass": {
+   "total_g": 869.2,
+   "moving_g": 72.0,
+   "com_mm": [
+    24.1,
+    0.4,
+    73.1
+   ],
+   "com_off_thrust_mm": 6.9,
+   "battery_shift_mm": [
+    0.0,
+    0.0
+   ],
+   "foot_x_mm": -16.7,
+   "tilt_deg": 25.0,
+   "foot_sole_mm": 2.0,
+   "legs": "fourbar + n20",
+   "leg_feet_below_skids_mm": {
+    "l": 3.2,
+    "r": 3.1
+   },
+   "chassis_len_wid_mm": [
+    132.07,
+    140.06
+   ]
+  },
+  "legs_g": 52.0,
+  "size": {
+   "still": [
+    151.3,
+    184.0,
+    221.9
+   ],
+   "walking": [
+    151.3,
+    184.0,
+    226.2
+   ],
+   "fits": true,
+   "room": [
+    98.7,
+    66.0,
+    28.1
+   ]
+  },
+  "walk": {
+   "speed_mm_s": 35.323,
+   "slip": 0.338,
+   "heading_end_deg": -14.196,
+   "bob_mm": 2.01,
+   "roll_pp": 2.715,
+   "pitch_pp": 3.783,
+   "crank_rpm": 83.663,
+   "torque_sat": 0.0,
+   "torque_p95_Nm": 0.085
+  },
+  "walk_plus150g": {
+   "speed_mm_s": 26.539,
+   "slip": 0.502,
+   "heading_end_deg": -12.875,
+   "bob_mm": 2.094,
+   "roll_pp": 2.701,
+   "pitch_pp": 3.545,
+   "crank_rpm": 82.795,
+   "torque_sat": 0.0,
+   "torque_p95_Nm": 0.092
+  },
+  "spin": {
+   "yaw_rate_deg_s": 8.1,
+   "centre_drift_mm": 79.4
+  },
+  "mission": {
+   "success": true,
+   "end_tilt_deg": 0.0,
+   "events": [
+    [
+     "walk",
+     0.3
+    ],
+    [
+     "riser detected",
+     6.82
+    ],
+    [
+     "parked",
+     7.37
+    ],
+    [
+     "fire",
+     7.77
+    ],
+    [
+     "landed, rewinding",
+     9.37
+    ],
+    [
+     "re-latched, done",
+     13.81
+    ]
+   ]
+  },
+  "drop_sweep": [
+   {
+    "drop_mm": 0.0,
+    "speed_mm_s": 35.733,
+    "slip": 0.33,
+    "heading_end_deg": -12.596,
+    "bob_mm": 2.008,
+    "roll_pp": 2.715,
+    "pitch_pp": 3.783,
+    "crank_rpm": 83.494,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.085
+   },
+   {
+    "drop_mm": 1.0,
+    "speed_mm_s": 36.738,
+    "slip": 0.311,
+    "heading_end_deg": -17.202,
+    "bob_mm": 2.686,
+    "roll_pp": 3.683,
+    "pitch_pp": 5.263,
+    "crank_rpm": 82.539,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.087
+   },
+   {
+    "drop_mm": 2.0,
+    "speed_mm_s": 40.388,
+    "slip": 0.243,
+    "heading_end_deg": -21.952,
+    "bob_mm": 3.456,
+    "roll_pp": 4.817,
+    "pitch_pp": 7.035,
+    "crank_rpm": 81.83,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.087
+   },
+   {
+    "drop_mm": 3.0,
+    "speed_mm_s": 34.533,
+    "slip": 0.353,
+    "heading_end_deg": -14.006,
+    "bob_mm": 4.354,
+    "roll_pp": 5.774,
+    "pitch_pp": 8.405,
+    "crank_rpm": 81.279,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.088
+   }
+  ],
+  "gap_sweep": {
+   "120": "clean",
+   "150": "clean",
+   "180": "clean",
+   "210": "clean",
+   "240": "messy"
+  },
+  "robust_180": {
+   "clean": 23,
+   "wall": 10,
+   "messy": 10,
+   "fail": 7
+  }
+ },
+ "fourbar+tt": {
+  "mass": {
+   "total_g": 910.4,
+   "moving_g": 72.0,
+   "com_mm": [
+    22.8,
+    0.4,
+    72.0
+   ],
+   "com_off_thrust_mm": 6.2,
+   "battery_shift_mm": [
+    0.0,
+    0.0
+   ],
+   "foot_x_mm": -16.7,
+   "tilt_deg": 25.0,
+   "foot_sole_mm": 2.0,
+   "legs": "fourbar + tt",
+   "leg_feet_below_skids_mm": {
+    "l": 3.2,
+    "r": 3.1
+   },
+   "chassis_len_wid_mm": [
+    132.07,
+    140.06
+   ]
+  },
+  "legs_g": 93.2,
+  "size": {
+   "still": [
+    151.3,
+    184.0,
+    221.9
+   ],
+   "walking": [
+    151.3,
+    184.0,
+    226.2
+   ],
+   "fits": true,
+   "room": [
+    98.7,
+    66.0,
+    28.1
+   ]
+  },
+  "tt_clash_vertices": {
+   "l": {
+    "legplate_l": 216
+   },
+   "r": {
+    "legplate_r": 216
+   }
+  },
+  "walk": {
+   "speed_mm_s": 30.952,
+   "slip": 0.71,
+   "heading_end_deg": -15.977,
+   "bob_mm": 1.886,
+   "roll_pp": 2.663,
+   "pitch_pp": 3.851,
+   "crank_rpm": 77.853,
+   "torque_sat": 0.001,
+   "torque_p95_Nm": 0.057
+  },
+  "walk_plus150g": {
+   "speed_mm_s": 15.936,
+   "slip": 0.851,
+   "heading_end_deg": -19.087,
+   "bob_mm": 1.881,
+   "roll_pp": 2.633,
+   "pitch_pp": 3.818,
+   "crank_rpm": 69.733,
+   "torque_sat": 0.002,
+   "torque_p95_Nm": 0.061
+  },
+  "spin": {
+   "yaw_rate_deg_s": 2.2,
+   "centre_drift_mm": 65.8
+  },
+  "mission": {
+   "success": false,
+   "end_tilt_deg": 85.3,
+   "events": [
+    [
+     "walk",
+     0.3
+    ],
+    [
+     "riser detected",
+     8.8
+    ],
+    [
+     "parked",
+     9.3
+    ],
+    [
+     "fire",
+     9.7
+    ],
+    [
+     "landed, rewinding",
+     11.3
+    ],
+    [
+     "re-latched, done",
+     15.73
+    ]
+   ]
+  },
+  "drop_sweep": [
+   {
+    "drop_mm": 0.0,
+    "speed_mm_s": 30.541,
+    "slip": 0.714,
+    "heading_end_deg": -15.457,
+    "bob_mm": 1.886,
+    "roll_pp": 2.663,
+    "pitch_pp": 3.841,
+    "crank_rpm": 77.612,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.057
+   },
+   {
+    "drop_mm": 1.0,
+    "speed_mm_s": 30.56,
+    "slip": 0.713,
+    "heading_end_deg": -14.48,
+    "bob_mm": 2.419,
+    "roll_pp": 3.651,
+    "pitch_pp": 5.401,
+    "crank_rpm": 71.367,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.06
+   },
+   {
+    "drop_mm": 2.0,
+    "speed_mm_s": 32.732,
+    "slip": 0.693,
+    "heading_end_deg": -2.918,
+    "bob_mm": 2.985,
+    "roll_pp": 4.662,
+    "pitch_pp": 6.838,
+    "crank_rpm": 64.845,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.063
+   },
+   {
+    "drop_mm": 3.0,
+    "speed_mm_s": 35.623,
+    "slip": 0.666,
+    "heading_end_deg": -21.255,
+    "bob_mm": 3.556,
+    "roll_pp": 5.675,
+    "pitch_pp": 8.6,
+    "crank_rpm": 59.648,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.065
+   }
+  ],
+  "gap_sweep": {
+   "120": "clean",
+   "150": "clean",
+   "180": "clean",
+   "210": "messy",
+   "240": "messy"
+  },
+  "robust_180": {
+   "clean": 15,
+   "wall": 14,
+   "messy": 11,
+   "fail": 10
+  }
+ },
+ "hexapod+n20": {
+  "mass": {
+   "total_g": 930.8,
+   "moving_g": 72.0,
+   "com_mm": [
+    21.4,
+    0.4,
+    72.4
+   ],
+   "com_off_thrust_mm": 4.8,
+   "battery_shift_mm": [
+    0.0,
+    0.0
+   ],
+   "foot_x_mm": -16.7,
+   "tilt_deg": 25.0,
+   "foot_sole_mm": 2.0,
+   "legs": "hexapod + n20",
+   "leg_feet_below_skids_mm": {
+    "middle": 9.9,
+    "front_rear": -0.1,
+    "parked_lowest": -0.4
+   },
+   "chassis_len_wid_mm": [
+    132.07,
+    140.06
+   ]
+  },
+  "legs_g": 113.5,
+  "size": {
+   "still": [
+    184.3,
+    194.0,
+    222.6
+   ],
+   "walking": [
+    212.0,
+    194.0,
+    232.6
+   ],
+   "fits": true,
+   "room": [
+    65.7,
+    56.0,
+    27.4
+   ]
+  },
+  "walk": {
+   "speed_mm_s": 83.458,
+   "slip": -0.264,
+   "heading_end_deg": -8.078,
+   "bob_mm": 5.363,
+   "roll_pp": 6.321,
+   "pitch_pp": 2.764,
+   "crank_rpm": 78.198,
+   "torque_sat": 0.0,
+   "torque_p95_Nm": 0.094
+  },
+  "walk_plus150g": {
+   "speed_mm_s": 83.223,
+   "slip": -0.26,
+   "heading_end_deg": -5.96,
+   "bob_mm": 5.055,
+   "roll_pp": 6.324,
+   "pitch_pp": 1.742,
+   "crank_rpm": 76.695,
+   "torque_sat": 0.0,
+   "torque_p95_Nm": 0.102
+  },
+  "spin": {
+   "yaw_rate_deg_s": 32.2,
+   "centre_drift_mm": 41.6
+  },
+  "mission": {
+   "success": true,
+   "end_tilt_deg": 0.0,
+   "events": [
+    [
+     "walk",
+     0.3
+    ],
+    [
+     "riser detected",
+     3.06
+    ],
+    [
+     "parked",
+     3.43
+    ],
+    [
+     "fire",
+     3.83
+    ],
+    [
+     "landed, rewinding",
+     5.43
+    ],
+    [
+     "re-latched, done",
+     9.69
+    ]
+   ]
+  },
+  "drop_sweep": [
+   {
+    "drop_mm": -4.0,
+    "speed_mm_s": 37.797,
+    "slip": 0.428,
+    "heading_end_deg": -2.146,
+    "bob_mm": 1.573,
+    "roll_pp": 5.216,
+    "pitch_pp": 0.009,
+    "crank_rpm": 82.552,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.074
+   },
+   {
+    "drop_mm": -2.0,
+    "speed_mm_s": 73.153,
+    "slip": -0.108,
+    "heading_end_deg": -1.341,
+    "bob_mm": 2.694,
+    "roll_pp": 6.31,
+    "pitch_pp": 0.657,
+    "crank_rpm": 80.076,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.084
+   },
+   {
+    "drop_mm": 0.0,
+    "speed_mm_s": 83.255,
+    "slip": -0.261,
+    "heading_end_deg": -6.485,
+    "bob_mm": 5.363,
+    "roll_pp": 6.321,
+    "pitch_pp": 2.756,
+    "crank_rpm": 78.236,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.094
+   },
+   {
+    "drop_mm": 2.0,
+    "speed_mm_s": 81.553,
+    "slip": -0.235,
+    "heading_end_deg": -1.293,
+    "bob_mm": 37.246,
+    "roll_pp": 33.233,
+    "pitch_pp": 2.341,
+    "crank_rpm": 78.57,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.095
+   },
+   {
+    "drop_mm": 4.0,
+    "speed_mm_s": 32.743,
+    "slip": 0.504,
+    "heading_end_deg": 35.759,
+    "bob_mm": 41.869,
+    "roll_pp": 86.109,
+    "pitch_pp": 48.994,
+    "crank_rpm": 85.041,
+    "torque_sat": 0.0,
+    "torque_p95_Nm": 0.045
+   }
+  ],
+  "gap_sweep": {
+   "120": "messy",
+   "150": "clean",
+   "180": "clean",
+   "210": "wall",
+   "240": "messy"
+  },
+  "robust_180": {
+   "clean": 16,
+   "wall": 10,
+   "messy": 18,
+   "fail": 6
+  }
+ },
+ "hexapod+tt": {
+  "mass": {
+   "total_g": 972.0,
+   "moving_g": 72.0,
+   "com_mm": [
+    19.0,
+    0.3,
+    71.3
+   ],
+   "com_off_thrust_mm": 3.1,
+   "battery_shift_mm": [
+    0.0,
+    0.0
+   ],
+   "foot_x_mm": -16.7,
+   "tilt_deg": 25.0,
+   "foot_sole_mm": 2.0,
+   "legs": "hexapod + tt",
+   "leg_feet_below_skids_mm": {
+    "middle": 9.9,
+    "front_rear": -0.1,
+    "parked_lowest": -0.4
+   },
+   "chassis_len_wid_mm": [
+    132.07,
+    140.06
+   ]
+  },
+  "legs_g": 154.7,
+  "size": {
+   "still": [
+    184.3,
+    194.0,
+    222.6
+   ],
+   "walking": [
+    212.0,
+    194.0,
+    232.6
+   ],
+   "fits": true,
+   "room": [
+    65.7,
+    56.0,
+    27.4
+   ]
+  },
+  "tt_clash_vertices": {
+   "l": {},
+   "r": {}
+  },
+  "walk": {
+   "speed_mm_s": 46.384,
+   "slip": 0.649,
+   "heading_end_deg": -1.769,
+   "bob_mm": 5.289,
+   "roll_pp": 6.775,
+   "pitch_pp": 2.785,
+   "crank_rpm": 42.048,
+   "torque_sat": 0.001,
+   "torque_p95_Nm": 0.069
+  },
+  "walk_plus150g": {
+   "speed_mm_s": 41.159,
+   "slip": 0.688,
+   "heading_end_deg": -1.144,
+   "bob_mm": 4.761,
+   "roll_pp": 6.925,
+   "pitch_pp": 1.78,
+   "crank_rpm": 37.075,
+   "torque_sat": 0.001,
+   "torque_p95_Nm": 0.071
+  },
+  "spin": {
+   "yaw_rate_deg_s": 17.2,
+   "centre_drift_mm": 59.2
+  },
+  "mission": {
+   "success": true,
+   "end_tilt_deg": 0.0,
+   "events": [
+    [
+     "walk",
+     0.3
+    ],
+    [
+     "riser detected",
+     5.38
+    ],
+    [
+     "parked",
+     6.02
+    ],
+    [
+     "fire",
+     6.42
+    ],
+    [
+     "landed, rewinding",
+     8.02
+    ],
+    [
+     "re-latched, done",
+     12.23
+    ]
+   ]
+  },
+  "drop_sweep": [
+   {
+    "drop_mm": -4.0,
+    "speed_mm_s": 33.237,
+    "slip": 0.748,
+    "heading_end_deg": -2.71,
+    "bob_mm": 1.586,
+    "roll_pp": 5.227,
+    "pitch_pp": 0.02,
+    "crank_rpm": 71.051,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.055
+   },
+   {
+    "drop_mm": -2.0,
+    "speed_mm_s": 50.184,
+    "slip": 0.62,
+    "heading_end_deg": 0.235,
+    "bob_mm": 2.691,
+    "roll_pp": 6.515,
+    "pitch_pp": 0.741,
+    "crank_rpm": 55.037,
+    "torque_sat": 0.002,
+    "torque_p95_Nm": 0.065
+   },
+   {
+    "drop_mm": 0.0,
+    "speed_mm_s": 47.155,
+    "slip": 0.643,
+    "heading_end_deg": -3.958,
+    "bob_mm": 5.289,
+    "roll_pp": 6.774,
+    "pitch_pp": 2.785,
+    "crank_rpm": 42.59,
+    "torque_sat": 0.001,
+    "torque_p95_Nm": 0.069
+   },
+   {
+    "drop_mm": 2.0,
+    "speed_mm_s": 52.354,
+    "slip": 0.604,
+    "heading_end_deg": 0.574,
+    "bob_mm": 38.168,
+    "roll_pp": 34.483,
+    "pitch_pp": 3.807,
+    "crank_rpm": 47.437,
+    "torque_sat": 0.001,
+    "torque_p95_Nm": 0.068
+   },
+   {
+    "drop_mm": 4.0,
+    "speed_mm_s": 31.973,
+    "slip": 0.758,
+    "heading_end_deg": 35.509,
+    "bob_mm": 40.759,
+    "roll_pp": 83.091,
+    "pitch_pp": 49.072,
+    "crank_rpm": 84.405,
+    "torque_sat": 0.001,
+    "torque_p95_Nm": 0.045
+   }
+  ],
+  "gap_sweep": {
+   "120": "clean",
+   "150": "clean",
+   "180": "wall",
+   "210": "messy",
+   "240": "messy"
+  },
+  "robust_180": {
+   "clean": 16,
+   "wall": 6,
+   "messy": 17,
+   "fail": 11
+  }
+ }
+}

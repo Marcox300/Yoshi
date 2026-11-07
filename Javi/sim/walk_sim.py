@@ -4,7 +4,8 @@ Walking study + full mission demo.
     python walk_sim.py            # results/walk_results.json
     python walk_sim.py --video    # also renders results/*.mp4
 
-Walking: one four-bar leg per side (N20 on the crank) + front/rear skids, tank steering.
+Walking: LEGS="fourbar" (one four-bar leg per side + skids) or "hexapod" (three legs per side), one motor
+per side on the crank (LEG_MOTOR), tank steering.
 Mission: start with the chassis front 200 mm from the riser (Prueba spec), walk until the ToF reads the
 firing gap, park the legs feet-up, fire, land, rewind the winch so the foot retracts.
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from build_model import band_force, set_initial
+from build_model import band_force, leg_motor, set_initial
 from sim_common import Sim, Video
 
 OUT = Path(__file__).resolve().parent / "results"
@@ -33,14 +34,15 @@ class Walker:
     mismatch: the right N20 runs this fraction slower than the left (real motors differ by ~5-10 %).
     lock:     keep the two cranks half a turn apart by trimming the leading motor (encoder feedback)."""
 
-    def __init__(self, s, phase=math.pi, mismatch=0.0, lock=False):
+    def __init__(self, s, phase=math.pi, mismatch=0.0, lock=False, reset=True):
         self.s, self.m, self.d = s, s.model, s.d
-        self.w0 = s.c["N20_RPM"] * 2 * math.pi / 60
+        self.w0 = leg_motor(s.c)[0] * 2 * math.pi / 60
         self.t_up = s.info["leg_stats"]["t_up"]
         self.a = {sd: self.m.actuator(f"m_{sd}").id for sd in "lr"}
         self.q = {sd: self.m.joint(f"crank_{sd}").qposadr[0] for sd in "lr"}
         self.phase, self.mismatch, self.lock = phase, mismatch, lock
-        set_initial(self.m, self.d, s.info, self.t_up, self.t_up + phase)
+        if reset:
+            set_initial(self.m, self.d, s.info, self.t_up, self.t_up + phase)
 
     def drive(self, left, right):
         """left/right in [-1, 1] of no-load speed."""
@@ -56,17 +58,20 @@ class Walker:
         done = True
         for sd in "lr":
             e = wrap(self.t_up - self.d.qpos[self.q[sd]])
-            if abs(e) > 0.03:
+            if abs(e) > 0.05:
                 done = False
-            # only turn forward, at 40 % speed, and stop inside the dead band
-            e = e if e > -0.03 else e + 2 * math.pi
-            self.d.ctrl[self.a[sd]] = 0.4 * self.w0 if e > 0.03 else 0.0
+            if abs(e) < 0.25:
+                # near the target: hold it (encoder P loop, full torque at 0.1 rad). Without this the robot's
+                # weight back-drives the crank past the park angle; a motor too weak to hold still slips.
+                self.d.ctrl[self.a[sd]] = float(np.clip(e / 0.1, -1, 1)) * self.w0
+            else:   # far away: only turn forward, full command (a lower command also caps the torque)
+                self.d.ctrl[self.a[sd]] = self.w0
         return done
 
 
 def straight(seconds=10.0, rpm=None, phase=math.pi, mismatch=0.0, lock=False, **over):
     if rpm:
-        over["N20_RPM"] = rpm
+        over["LEG_RPM"] = rpm
     s = Sim(with_step=False, **over)
     w = Walker(s, phase=phase, mismatch=mismatch, lock=lock)
     s.step(int(0.3 / s.model.opt.timestep))
@@ -74,9 +79,19 @@ def straight(seconds=10.0, rpm=None, phase=math.pi, mismatch=0.0, lock=False, **
     yaws = []
     zs, pitch, roll = [], [], []
     path = []
-    for i in range(int(seconds / s.model.opt.timestep)):
+    stall = leg_motor(s.c)[1]
+    cv = [s.model.joint(f"crank_{sd}").dofadr[0] for sd in "lr"]
+    acts = list(w.a.values())
+    spd, sat, torque = [], 0, []
+    n_steps = int(seconds / s.model.opt.timestep)
+    for i in range(n_steps):
         w.drive(1, 1)
         s.step()
+        tq = np.abs(s.d.actuator_force[acts])
+        sat += int(np.any(tq > 0.95 * stall))
+        if i % 25 == 0:
+            spd.append(np.mean(np.abs(s.d.qvel[cv])))
+            torque.append(tq.max())
         if i % 250 == 0:
             R = s.d.xmat[s.root].reshape(3, 3)
             zs.append(s.com()[2])
@@ -86,18 +101,21 @@ def straight(seconds=10.0, rpm=None, phase=math.pi, mismatch=0.0, lock=False, **
             yaws.append(s.yaw_deg())
     p1 = s.com()
     dist = (p1 - p0)[:2] * 1000
-    ideal = 32.0 * (rpm or s.c["N20_RPM"]) / 60 * seconds
+    rpm = leg_motor(s.c)[0]
+    ideal = s.info["leg_stats"]["stride"] * rpm / 60 * seconds
     n_cyc = max(1, int(len(yaws) / 10))
-    return dict(rpm=rpm or s.c["N20_RPM"], phase_deg=math.degrees(phase), mismatch=mismatch, lock=lock,
+    return dict(rpm=rpm, phase_deg=math.degrees(phase), mismatch=mismatch, lock=lock,
                 heading_end_deg=float(np.mean(yaws[-n_cyc:])), waddle_pp_deg=float(np.ptp(yaws[len(yaws) // 2:]) if len(yaws) > 4 else 0),
                 speed_mm_s=float(np.linalg.norm(dist) / seconds), forward_mm=float(dist[0]), side_mm=float(dist[1]),
                 slip=float(1 - np.linalg.norm(dist) / ideal),
                 bob_mm=float((max(zs) - min(zs)) * 1000), pitch_pp=float(max(pitch) - min(pitch)),
-                roll_pp=float(max(roll) - min(roll)), path=np.array(path)[::4].round(1).tolist())
+                roll_pp=float(max(roll) - min(roll)), crank_rpm=float(np.mean(spd) * 60 / (2 * math.pi)),
+                torque_sat=sat / n_steps, torque_p95_Nm=float(np.percentile(torque, 95)),
+                path=np.array(path)[::4].round(1).tolist())
 
 
-def spin(seconds=6.0):
-    s = Sim(with_step=False)
+def spin(seconds=6.0, **over):
+    s = Sim(with_step=False, **over)
     w = Walker(s)
     s.step(int(0.3 / s.model.opt.timestep))
     y0 = s.yaw_deg()

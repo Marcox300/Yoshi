@@ -1,0 +1,130 @@
+{
+ "r": {
+  "file": "/home/javideus/URJC/FourthYear/Mecatronica/scaler/design/CAD/andar/movimiento_derecho.FCStd",
+  "points": {
+   "A": [
+    -82.0,
+    0.0
+   ],
+   "B": [
+    82.0,
+    0.0
+   ],
+   "P": [
+    9.999,
+    0.159
+   ],
+   "T_rear": [
+    -63.92,
+    37.909
+   ],
+   "T_front": [
+    81.682,
+    41.999
+   ],
+   "D": [
+    41.0,
+    40.0
+   ],
+   "Q": [
+    3.033,
+    41.578
+   ],
+   "C": [
+    0.0,
+    0.0
+   ],
+   "F_rear": [
+    -100.05,
+    -37.845
+   ],
+   "F_front": [
+    82.318,
+    -41.928
+   ],
+   "F_mid": [
+    16.965,
+    -41.259
+   ]
+  },
+  "foot_r": 4.0,
+  "volume_cm3": {
+   "frame": 19.56,
+   "crank": 1.92,
+   "mid": 3.09,
+   "conn": 1.34,
+   "rear": 3.18,
+   "front": 3.18,
+   "link_rear": 3.77,
+   "link_front": 4.04
+  },
+  "y_out": [
+   -20.0,
+   -0.0
+  ]
+ },
+ "l": {
+  "file": "/home/javideus/URJC/FourthYear/Mecatronica/scaler/design/CAD/andar/movimiento_izquierdo.FCStd",
+  "points": {
+   "A": [
+    -82.0,
+    -0.0
+   ],
+   "B": [
+    82.0,
+    -0.0
+   ],
+   "P": [
+    9.999,
+    0.159
+   ],
+   "T_rear": [
+    -63.92,
+    37.909
+   ],
+   "T_front": [
+    81.682,
+    41.999
+   ],
+   "D": [
+    41.0,
+    40.0
+   ],
+   "Q": [
+    3.033,
+    41.578
+   ],
+   "C": [
+    0.0,
+    0.0
+   ],
+   "F_rear": [
+    -100.05,
+    -37.845
+   ],
+   "F_front": [
+    82.318,
+    -41.928
+   ],
+   "F_mid": [
+    16.965,
+    -41.259
+   ]
+  },
+  "foot_r": 4.0,
+  "volume_cm3": {
+   "frame": 19.56,
+   "crank": 1.92,
+   "mid": 3.09,
+   "conn": 1.34,
+   "rear": 3.18,
+   "front": 3.18,
+   "link_rear": 3.77,
+   "link_front": 4.04
+  },
+  "y_out": [
+   -0.0,
+   20.0
+  ]
+ }
+}

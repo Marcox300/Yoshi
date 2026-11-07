@@ -10,7 +10,9 @@ Bodies:
     chassis   free joint: plate, wedge, skids, side plates, battery, electronics, N20s, ToFs,
               and the launcher frame (welded where the CAD puts it)
     mover     slide joint "stroke" along the launcher axis: carriage + LM8SUUs + struts + foot
-    legs      crank / coupler / rocker per side, closed with a connect equality, crank on a velocity motor
+    legs      LEGS="fourbar": crank / coupler / rocker per side, closed with a connect equality
+              LEGS="hexapod": crank, middle leg + rocker, front and rear legs + links per side (3 loops)
+              either way the crank is on a velocity motor (LEG_MOTOR: N20 or TT)
 The bands are not geometry: band_force(q) is applied to the stroke joint every step (see sim_common.py).
 The latch is an equality that pins stroke = 0 until it is switched off.
 """
@@ -22,6 +24,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+import hexapod as HX
 import params as P
 
 HERE = Path(__file__).resolve().parent
@@ -29,9 +32,11 @@ MESH_DIR = HERE / "meshes"
 
 LAUNCHER_MESHES = ("base", "bridge", "mast", "spool", "rod_l", "rod_r", "carriage", "jumpfoot", "struts",
                    "hook", "bracket", "servo", "motor", "pulley")                 # launcher coordinates
-CHASSIS_MESHES = ("plate", "wedge", "battery", "esp32", "buck", "imu", "tof_l", "tof_r", "skid_f", "skid_r",
-                  "side_l", "side_r", "n20_l", "n20_r", "crank_l", "crank_r", "coupler_l", "coupler_r",
+CHASSIS_MESHES = ("plate", "wedge", "battery", "esp32", "buck", "imu", "tof_l", "tof_r", "skid_f", "skid_r")
+FOURBAR_MESHES = ("side_l", "side_r", "n20_l", "n20_r", "crank_l", "crank_r", "coupler_l", "coupler_r",
                   "rocker_l", "rocker_r")                                         # robot frame
+HEXA_GROUPS = ("frame", "crank", "mid", "conn", "rear", "front", "link_rear", "link_front")   # side frame
+HEXA_PARENT = dict(mid="crank", link_rear="crank", link_front="crank")         # the rest hang off the chassis
 ELEC_SHARE = dict(esp32=10.0, buck=12.0, imu=3.0, tof_l=2.0, tof_r=2.0)   # g, out of MASS["electronics"]
 LATCH_SHARE = dict(hook=4.0, bracket=6.0, servo=9.0)                       # g, out of MASS["latch"]
 
@@ -43,7 +48,15 @@ def cfg(**over):
         if k not in c:
             raise KeyError(f"unknown parameter {k}")
         c[k] = v
+    if c["LEGS"] not in ("fourbar", "hexapod"):
+        raise ValueError(f"LEGS must be 'fourbar' or 'hexapod', not {c['LEGS']!r}")
     return c
+
+
+def leg_motor(c):
+    """(no-load rpm, stall torque N*m, mass g) of the leg motor in use."""
+    mo = c["MOTORS"][c["LEG_MOTOR"]]
+    return (c["LEG_RPM"] or mo["rpm"]), mo["stall"], mo["g"]
 
 
 def mm(*v):
@@ -139,7 +152,7 @@ def leg_layout(c):
     L = c["LEG"]
     out = {}
     for sd, p in cad_layout()["legs"].items():
-        p = {k: np.array(v, float) for k, v in p.items()}
+        p = {k: np.array(v, float) - [0.0, 0.0, c["LEG_DROP"]] for k, v in p.items()}
         O2 = p["O2"]
         t0 = math.atan2(p["A"][2] - O2[2], -(p["A"][0] - O2[0]))
         _, B, F, _ = leg_solve(t0, L)
@@ -208,13 +221,41 @@ def _chassis(w, c, bat):
     pt = c["CHASSIS"]["z"] + 4.0
     w(f'<geom name="electronics" class="vis" type="sphere" pos="{mm(0, 0, pt + 5)}" size="0.004" rgba="0 0 0 0" '
       f'mass="{max(misc, 1e-3) / 1000:.6g}"/>')     # drivers, switch, wiring, screws, EXTRA_MASS: plate centre
-    for n in ("side_l", "side_r"):
-        w(f'<geom name="legplate_{n[-1]}" type="mesh" mesh="{n}" material="pla" mass="{m["leg_set"] * 0.3 / 1000}"/>')
-    for n in ("n20_l", "n20_r"):
-        w(f'<geom name="{n}" class="vis" type="mesh" mesh="{n}" material="steel" mass="{m["n20"] / 1000}"/>')
+    if c["LEGS"] == "fourbar":
+        for n in ("side_l", "side_r"):
+            w(f'<geom name="legplate_{n[-1]}" type="mesh" mesh="{n}" material="pla" mass="{m["leg_set"] * 0.3 / 1000}"/>')
+    _leg_motors(w, c)
     for n, sname in (("tof_l", "tof"), ("tof_r", "tof_r")):     # rangefinders look along +x
         t = lay["tof"][n]
         w(f'<site name="{sname}" pos="{mm(t["x"], t["y"], t["z"])}" euler="0 {math.pi / 2} 0" size="0.003"/>')
+
+
+def leg_axles(c):
+    """Crank axle (robot frame, mm) and plate inner face |y| per side, for the legs in use."""
+    if c["LEGS"] == "fourbar":
+        return {sd: (np.array(g["O2"]), 75.0) for sd, g in leg_layout(c).items()}
+    h = c["HEXA"]
+    return {sd: (np.array([h["x"], (1 if sd == "l" else -1) * h["y_in"], h["z"] - c["LEG_DROP"]]), h["y_in"])
+            for sd in "lr"}
+
+
+def _leg_motors(w, c):
+    """N20: the CAD mesh, moved to the crank axle in use. TT: a box (TT_BOX) inside the plate, body behind
+    the shaft. Visual only, but they carry the motor mass."""
+    _, _, g = leg_motor(c)
+    O2_cad = {sd: np.array(p["O2"]) for sd, p in cad_layout()["legs"].items()}
+    for sd, (ax, y_in) in leg_axles(c).items():
+        if c["LEG_MOTOR"] == "n20":
+            sh = ax - O2_cad[sd]
+            sh[1] = 0.0
+            w(f'<geom name="legmotor_{sd}" class="vis" type="mesh" mesh="n20_{sd}" pos="{mm(*sh)}" material="steel" '
+              f'mass="{g / 1000}"/>')
+        else:
+            L, t, hgt = c["TT_BOX"]
+            sy = 1 if sd == "l" else -1
+            cen = [ax[0] - (L / 2 - c["TT_SHAFT_FROM_END"]), sy * (y_in - t / 2), ax[2]]
+            w(f'<geom name="legmotor_{sd}" class="vis" type="box" pos="{mm(*cen)}" size="{mm(L / 2, t / 2, hgt / 2)}" '
+              f'rgba=".95 .8 .2 1" mass="{g / 1000}"/>')
 
 
 def _launcher(w, c, R, OL):
@@ -255,6 +296,74 @@ def _launcher(w, c, R, OL):
 
 
 def _legs(w, c, legs):
+    if c["LEGS"] == "hexapod":
+        return _legs_hexapod(w, c)
+    _legs_fourbar(w, c, legs)
+
+
+def hexa_mass(c):
+    """g per group per side: CAD volume x 1.24 x HEXA_FILL (+ pins on the frame)."""
+    vol = HX.geom()["lay"]["r"]["volume_cm3"]
+    return {k: v * 1.24 * c["HEXA_FILL"] + (c["HEXA_PINS"] if k == "frame" else 0.0) for k, v in vol.items()}
+
+
+def _legs_hexapod(w, c):
+    """Built at the CAD pose (all qpos 0). Bodies sit at their pivot; meshes are in the side frame."""
+    g = HX.geom()
+    p = g["pts"]
+    s0 = HX.solve(0.0)
+    if not HEXA_FOOT_Y:
+        HEXA_FOOT_Y.update(_hexa_foot_y())
+    org = dict(crank=p["C"], mid=s0["P"], link_rear=s0["P"], link_front=s0["P"], conn=p["D"], rear=p["A"], front=p["B"])
+    ms = hexa_mass(c)
+    col = dict(crank=".85 .38 .17 1", mid=".91 .69 .29 1", conn=".35 .64 .43 1", rear=".91 .69 .29 1",
+               front=".91 .69 .29 1", link_rear=".55 .35 .6 1", link_front=".55 .35 .6 1")
+    feet = dict(mid="F_mid", rear="F_rear", front="F_front")
+    for sd, (ax, y_in) in leg_axles(c).items():
+        sy = 1 if sd == "l" else -1
+        base = np.array([ax[0], sy * y_in, ax[2]])          # side frame origin in the robot frame
+        x3 = lambda q, y=0.0: np.array([q[0], y, q[1]])
+        w(f'<geom name="hx_frame_{sd}" type="mesh" mesh="hx_frame_{sd}" pos="{mm(*base)}" material="pla" '
+          f'mass="{ms["frame"] / 1000:.6g}"/>')
+
+        def body(name, parent_org):
+            o = org[name]
+            pos = base + x3(o) if parent_org is None else x3(o - parent_org)
+            w(f'<body name="{name}_{sd}" pos="{mm(*pos)}">')
+            w(f'<joint name="{name}_{sd}" type="hinge" axis="0 1 0" damping="{0.002 if name == "crank" else 0.0005}"'
+              + (' frictionloss="0.01" armature="0.0005"' if name == "crank" else "") + '/>')
+            w(f'<geom name="hx_{name}_{sd}" class="vis" type="mesh" mesh="hx_{name}_{sd}" pos="{mm(*-x3(o))}" '
+              f'rgba="{col[name]}" mass="{ms[name] / 1000:.6g}"/>')
+            if name in feet:
+                yf = HEXA_FOOT_Y[sd][name]
+                w(f'<geom name="legfoot_{name}_{sd}" type="sphere" pos="{mm(*x3(s0[feet[name]] - o, yf))}" '
+                  f'size="{g["foot_r"] / 1000}" material="rubber" friction="{c["MU"]["rubber"]} 0.005 0.0001" mass="0.001"/>')
+
+        body("crank", None)
+        for ch in ("mid", "link_rear", "link_front"):
+            body(ch, org["crank"])
+            w('</body>')
+        w('</body>')
+        for nm in ("conn", "rear", "front"):
+            body(nm, None)
+            w('</body>')
+
+
+def _hexa_foot_y():
+    """y of each leg's mid-plane in the side frame (from its mesh)."""
+    out = {}
+    for sd in "lr":
+        out[sd] = {}
+        for nm in ("mid", "rear", "front"):
+            f = MESH_DIR / f"hx_{nm}_{sd}.stl"
+            out[sd][nm] = float(read_stl(f)[:, 1].mean()) if f.exists() else 0.0
+    return out
+
+
+HEXA_FOOT_Y = {}
+
+
+def _legs_fourbar(w, c, legs):
     """Built at each side's CAD crank angle; the joint `ref` makes that pose qpos = leg_qpos(t0)."""
     m, L = c["MASS"], c["LEG"]
     for side in "lr":
@@ -279,8 +388,15 @@ def _legs(w, c, legs):
 def _compile(c, bat, with_step):
     R, u, OL, sole = placement(c)
     ch = c["CHASSIS"]
-    ls = leg_stats(c["LEG"])
-    legs = leg_layout(c)
+    hexa = c["LEGS"] == "hexapod"
+    if hexa:
+        hs = HX.stats()
+        ls = dict(t_up=hs["park"], stride=hs["stride"], hexa=hs)
+        legs = {}
+    else:
+        ls = leg_stats(c["LEG"])
+        ls["stride"] = 32.0
+        legs = leg_layout(c)
 
     X = []
     w = X.append
@@ -302,7 +418,12 @@ def _compile(c, bat, with_step):
     w('<material name="pla" rgba=".34 .52 .72 1"/><material name="pla2" rgba=".85 .55 .25 1"/>')
     w('<material name="steel" rgba=".75 .77 .80 1" specular=".8"/><material name="rubber" rgba=".12 .12 .12 1"/>')
     w('<material name="pcb" rgba=".15 .45 .25 1"/><material name="batt" rgba=".85 .75 .2 1"/>')
-    for nm in LAUNCHER_MESHES + CHASSIS_MESHES:
+    extra = tuple(f"hx_{g}_{sd}" for g in HEXA_GROUPS for sd in "lr") if hexa else FOURBAR_MESHES
+    if hexa and c["LEG_MOTOR"] == "n20":
+        extra += ("n20_l", "n20_r")
+    if not hexa and c["LEG_MOTOR"] != "n20":
+        extra = tuple(n for n in extra if not n.startswith("n20"))
+    for nm in LAUNCHER_MESHES + CHASSIS_MESHES + extra:
         w(f'<mesh name="{nm}" file="{nm}.stl"/>')
     w('</asset>')
 
@@ -334,13 +455,21 @@ def _compile(c, bat, with_step):
     w('</tendon>')
 
     w('<equality>')
-    for side in "lr":
-        anchor = legs[side]["B"] - legs[side]["A"]
-        w(f'<connect name="loop_{side}" body1="coupler_{side}" body2="rocker_{side}" anchor="{mm(*anchor)}" solref="0.002 1"/>')
+    if hexa:
+        s0 = HX.solve(0.0)
+        for side in "lr":      # anchor in body1's frame (its origin is the crank pin P)
+            for b1, b2, pt in (("mid", "conn", "Q"), ("link_rear", "rear", "T_rear"), ("link_front", "front", "T_front")):
+                a = s0[pt] - s0["P"]
+                w(f'<connect name="loop_{b1}_{side}" body1="{b1}_{side}" body2="{b2}_{side}" anchor="{mm(a[0], 0, a[1])}" solref="0.002 1"/>')
+    else:
+        for side in "lr":
+            anchor = legs[side]["B"] - legs[side]["A"]
+            w(f'<connect name="loop_{side}" body1="coupler_{side}" body2="rocker_{side}" anchor="{mm(*anchor)}" solref="0.002 1"/>')
     w('<joint name="latch" joint1="stroke" polycoef="0 0 0 0 0" solref="0.002 1"/>')
     w('</equality>')
 
-    stall, w0 = c["N20_STALL"], c["N20_RPM"] * 2 * math.pi / 60
+    rpm, stall, _ = leg_motor(c)
+    w0 = rpm * 2 * math.pi / 60
     w('<actuator>')
     for side in "lr":
         w(f'<velocity name="m_{side}" joint="crank_{side}" kv="{stall / w0:.6g}" ctrlrange="{-w0:.4f} {w0:.4f}" '
@@ -362,6 +491,12 @@ def set_initial(model, d, info, t_left=None, t_right=None):
     t_left = ls["t_up"] if t_left is None else t_left
     t_right = ls["t_up"] if t_right is None else t_right
     mujoco.mj_resetData(model, d)
+    if info["c"]["LEGS"] == "hexapod":
+        for side, t in (("l", t_left), ("r", t_right)):
+            for nm, q in HX.body_angles(t).items():
+                d.qpos[model.joint(f"{nm}_{side}").qposadr[0]] = q
+        mujoco.mj_forward(model, d)
+        return
     for side, t in (("l", t_left), ("r", t_right)):
         a, b, r = leg_qpos(t, L)
         d.qpos[model.joint(f"crank_{side}").qposadr[0]] = a
@@ -380,15 +515,22 @@ def mass_report(model, info):
     tilt = math.radians(c["TILT_DEG"])
     sole = info["sole"]
     x_line = sole[0] + (com[2] - sole[2]) * math.tan(tilt)      # thrust line: through the sole centre along u
-    lowest = min(leg_solve(t, c["LEG"])[2][1] for t in np.linspace(0, 2 * math.pi, 720))
+    if c["LEGS"] == "hexapod":
+        hs = info["leg_stats"]["hexa"]
+        z0 = c["HEXA"]["z"] - c["LEG_DROP"]
+        below = lambda zc: round(float(-(z0 + zc - HX.geom()["foot_r"])), 1)
+        feet = dict(middle=below(hs["mid_z_min"]), front_rear=below(hs["outer_z_min"]),
+                    parked_lowest=below(hs["park_low"]))
+    else:
+        lowest = min(leg_solve(t, c["LEG"])[2][1] for t in np.linspace(0, 2 * math.pi, 720))
+        feet = {sd: round(float(-(g["O2"][2] + lowest - c["LEG_FOOT_R"])), 1) for sd, g in info["legs"].items()}
     return dict(total_g=round(float(model.body_subtreemass[root] * 1000), 1),
                 moving_g=round(float(model.body_subtreemass[model.body("mover").id] * 1000), 1),
                 com_mm=np.round(com, 1).tolist(),
                 com_off_thrust_mm=round(float((com[0] - x_line) * math.cos(tilt)), 1),
                 battery_shift_mm=[round(float(v), 1) for v in info["bat"]],
                 foot_x_mm=round(c["FOOT_X"], 1), tilt_deg=round(c["TILT_DEG"], 2), foot_sole_mm=round(float(sole[2]), 1),
-                leg_feet_below_skids_mm={sd: round(float(-(g["O2"][2] + lowest - c["LEG_FOOT_R"])), 1)
-                                         for sd, g in info["legs"].items()},
+                legs=f'{c["LEGS"]} + {c["LEG_MOTOR"]}', leg_feet_below_skids_mm=feet,
                 chassis_len_wid_mm=[c["CHASSIS"]["len"], c["CHASSIS"]["wid"]])
 
 
@@ -399,8 +541,10 @@ MASS_GROUPS = {
     "moving part (carriage, LM8SUU, struts, foot, 1/3 bands)": ("carriage", "lm8suu", "struts", "foot", "bands"),
     "plate": ("plate",), "wedge": ("wedge",), "skids": ("skid_f", "skid_r"), "battery": ("battery",),
     "electronics + wiring + screws": ("esp32", "buck", "imu", "tof_l", "tof_r", "electronics"),
-    "legs (side plates, links, N20s)": ("legplate_l", "legplate_r", "n20_l", "n20_r", "crank_l", "crank_r",
-                                        "coupler_l", "coupler_r", "rocker_l", "rocker_r", "legfoot_l", "legfoot_r"),
+    "legs (side plates, links, motors)": ("legplate_l", "legplate_r", "legmotor_l", "legmotor_r", "crank_l", "crank_r",
+                                          "coupler_l", "coupler_r", "rocker_l", "rocker_r", "legfoot_l", "legfoot_r")
+    + tuple(f"hx_{g}_{sd}" for g in HEXA_GROUPS for sd in "lr")
+    + tuple(f"legfoot_{n}_{sd}" for n in ("mid", "rear", "front") for sd in "lr"),
 }
 
 

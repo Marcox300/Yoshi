@@ -55,10 +55,18 @@ From `sim/cad_check.py` on the current `jordan.FCStd`:
 
 Tick the boxes as things get done; put your name after a task when you take it.
 
+### 0. Decide the legs and the leg motor (blocks the items marked *if*)
+Options compared in `sim/README.md` → "Leg designs and motors": four-bar (`jordan.FCStd`) or three legs per side
+(`design/CAD/andar/movimiento_*.FCStd`, "hexapod"), N20 or the TT motors we already have.
+- [ ] Measure the TTs' stall torque: arm on the shaft pressing on a kitchen scale, 6 V through a TB6612.
+  ≥ 0.07 N·m (0.7 kg·cm) → usable; below ~0.06 the hexapod stalls and the four-bar crawls
+- [ ] Pick the legs and the motor; then rewrite the *if* items below as definite ones
+
 ### 1. Buy
 - [ ] Check what we already have: MPU6050, the two VL53L0X, and the launcher mechanics (BOM §3)
 - [ ] Order the motors first, plus latex tubing and PE line: the band test and winch tests need them
-  (JGA25-370 with encoder, 2× N20 with encoder)
+  (JGA25-370 with encoder; *if N20:* 2× N20 with encoder)
+- [ ] *If TT:* 2 magnets + 2 hall switches (one pulse per crank turn) for crank sync and parking; TT has no encoder
 - [ ] Order the rest: 2× TB6612FNG, LM2596, micro switch, power switch + fuse, Ø8 rods, 2× LM8SUU
   (**short**, Ø15 × 17), 625ZZ, 623ZZ, Ø4 carbon rod, M3 kit + heat-set inserts
 
@@ -66,7 +74,9 @@ Tick the boxes as things get done; put your name after a task when you take it.
 - [ ] Print the launcher first (`launcherBase`, `carriage`, `TopBridge`, `topMast`, `motorSpool`, `hook`,
   `servoBracket`, `jumpFoot`) so the band test can start; settings in `docs/BOM.md` §1
 - [ ] Test-fit before the full prints: LM8SUU bores, rod bosses, spool D-bore on the motor shaft, hook pivot
-- [ ] Print the base: `base`, `wedge`, 2× `skid`, side plates, legs
+- [ ] Print the base: `base`, `wedge`, 2× `skid`, and the legs:
+  *if four-bar:* side plates + links; *if hexapod:* both `movimiento` sets (2 `soporte`, +62 g in total)
+- [ ] *If hexapod:* rubber tips on the 6 feet (the sim assumes rubber; bare PLA will slip more)
 - [ ] Weigh every printed and bought part; update `MASS` in `sim/params.py`, re-run `sim/cad_check.py`
 - [ ] Measure the assembled robot against the 25 cm box (height has only 28 mm spare)
 
@@ -79,32 +89,41 @@ Tick the boxes as things get done; put your name after a task when you take it.
   compare with the sim
 
 ### 4. Electronics / hardware check
-- [ ] Wiring diagram and ESP32 pin map (2 drivers, 3 encoders, SG90, latch switch, I2C bus)
+- [ ] Wiring diagram and ESP32 pin map (2 drivers, SG90, latch switch, I2C bus; *if N20:* 3 encoders,
+  *if TT:* winch encoder + 2 crank hall switches)
 - [ ] The two VL53L0X share an I2C address: wire their XSHUT pins to the ESP32 to set different addresses
 - [ ] Power: buck output under servo load, fuse, current with all motors running from the 6 V pack
 - [ ] Each part on its own: motors and encoders both directions, servo, ToFs (range on the riser), IMU
 
 ### 5. ESP32 firmware
 - [ ] Low level: motor drivers, encoder counting, SG90, latch switch, ToF, IMU
-- [ ] Walking: both cranks held half a turn apart by the encoders; steer straight with the IMU heading
-  (it drifts ~12° in 6 s otherwise); tank turns
+- [ ] Walking: both cranks held half a turn apart (*if N20:* encoders, *if TT:* the once-per-turn hall pulse);
+  steer straight with the IMU heading (drift in 8 s: four-bar ~14°, hexapod ~8°); tank turns
 - [ ] Find the step: distance and angle to the riser from the two ToFs; square up and stop 180–210 mm away
-- [ ] Jump: park the legs feet-up, fire, detect landing, rewind (slack the cord before firing, stop on the switch)
+- [ ] Jump: park the legs feet-up (*if TT:* from the hall pulse), fire, detect landing, rewind (slack the cord
+  before firing, stop on the switch). Fallback if the crank angle is lost: fire on the move, which reaches the step
+  as often but lands messier (`sim/README.md` → "Firing on the move")
 - [ ] Mission state machine (walk → find riser → align → park → fire → land → rewind) with a stop button
 
 ### 6. Simulation
 - [ ] Calibrate with the measured masses, band force, foot grip and walking speed
+- [ ] Put the measured leg motor stall torque and loaded rpm in `MOTORS` (`sim/params.py`); foot grip PLA vs rubber
+- [ ] Jumps with the robot not square to the riser (`yaw0_deg`): walking drifts 2–16° before the shot
 - [ ] Run the firmware's control logic (stopping distance, alignment, heading control) in the sim
 - [ ] Add what is not modelled yet: cord drag on the foot, sensor noise, part flex
 - [ ] Re-run after every CAD change (`sim/CAD_CHECK.md`)
 
 ### 7. CAD
 - [ ] Wedge: cut-outs to save weight (heaviest print, 89 g)
+- [ ] *If hexapod:* add the `movimiento` plates to `jordan.FCStd` with real mounts (the sim assumes the crank axle at
+  x 0, 46 mm up, plates outboard of |y| 75); lighten the 20 g `soporte` plates
+- [ ] *If four-bar + TT:* redesign the side plate, the TT gearbox doesn't fit inside it
 - [ ] Mounts for the drivers, switch and fuse (in the sim they are only a mass at the plate centre); cable routing
 - [ ] Bumpers on the chassis front and mast top (it hits the next riser after landing)
 - [ ] Check the screw holes against the hardware list (BOM §4)
 
 ### 8. Full robot
 - [ ] Walk on the lab floor: speed, straightness
-- [ ] Jumps onto the real step: success rate over 20+ tries vs the sim's ~88 %
+- [ ] Jumps onto the real step: success rate over 20+ tries vs the sim (~88 % on the step for four-bar + N20;
+  re-run `sim/compare_legs.py` for the chosen legs and motor)
 - [ ] Full mission from the box to the top of the step

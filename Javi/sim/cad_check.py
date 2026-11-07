@@ -2,7 +2,6 @@
 
     FreeCADCmd export_meshes.py && python cad_check.py        (~1 min, 8 cores)
 """
-import copy
 import json
 import math
 from multiprocessing import Pool
@@ -20,13 +19,8 @@ GAPS = (150, 180, 210)
 
 
 def walk_with_drop(drop):
-    """Straight walk with both leg pivot sets moved down by `drop` mm from the CAD."""
-    lay = copy.deepcopy(B.cad_layout())
-    for p in lay["legs"].values():
-        for k in p:
-            p[k][2] -= drop
-    B._LAYOUT["d"] = lay
-    w = straight(seconds=6, phase=math.pi, lock=True)
+    """Straight walk with both leg mechanisms moved down by `drop` mm from the CAD (LEG_DROP)."""
+    w = straight(seconds=6, phase=math.pi, lock=True, LEG_DROP=drop)
     return dict(drop_mm=drop, speed_mm_s=round(w["speed_mm_s"], 1), slip=round(w["slip"], 2),
                 heading_deg=round(w["heading_end_deg"], 1), bob_mm=round(w["bob_mm"], 1))
 

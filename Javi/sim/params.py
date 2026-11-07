@@ -44,7 +44,6 @@ MASS = dict(
     chassis_plate=54.0,     # CAD `base` 72 cm^3 x 1.24 x INFILL (plate + battery holder + ToF lips)
     wedge=89.0,             # CAD `wedge` 120 cm^3 x 1.24 x INFILL                      # MEASURE
     leg_set=15.0,           # each side: side plate + crank + coupler + rocker + pins
-    n20=10.0,               # each side
     skid=13.0,              # each: CAD 17 cm^3 x 1.24 x INFILL
     electronics=50.0,       # ESP32 10, buck 12, IMU 3, 2 ToF 4 (placed as in the CAD) + drivers, switch, wiring
     battery=150.0,          # 6 V 2400 mAh NiMH pack                                    # MEASURE
@@ -59,8 +58,27 @@ COM_OFFSET = 0.0            # mm: move the battery so the CoM shifts this much a
 # come from the CAD; build_model.py warns if the CAD and these numbers disagree.
 LEG = dict(r=10.0, o4x=19.0, o4y=15.0, c=19.0, b=20.0, s=22.5, q=-44.0)
 LEG_FOOT_R = 4.0            # rounded foot tip on the coupler
-N20_RPM = 100.0             # no-load speed at 6 V
-N20_STALL = 0.30            # N*m at the crank (N20 ~1:298, ~3 kg.cm)                 # MEASURE
+LEG_DROP = 0.0              # mm: move the whole leg mechanism this much lower than drawn / than HEXA["z"]
+
+# which legs: "fourbar" = one crank-rocker leg per side + skids, as in jordan.FCStd
+#             "hexapod" = three legs per side, design/CAD/andar/movimiento_{derecho,izquierdo}.FCStd
+#                         (FreeCADCmd export_hexapod.py), in place of the four-bar legs and side plates
+LEGS = "fourbar"
+# where the hexapod plates go (robot frame, mm): crank axle at x, z; plate inner face at |y| = y_in.
+# z = 46: the front/rear feet reach the skid bottoms at their lowest, the middle feet go ~10 mm lower.
+HEXA = dict(x=0.0, y_in=75.0, z=46.0)
+HEXA_FILL = 0.8             # printed fraction of the CAD volume: 4 mm parts print almost solid  # MEASURE
+HEXA_PINS = 4.0             # g per side: pins, screws, washers                                  # MEASURE
+
+# leg motor, one per side, directly on the crank. Linear torque-speed line from these two numbers.
+LEG_MOTOR = "n20"
+MOTORS = dict(
+    n20=dict(rpm=100.0, stall=0.30, g=10.0),       # N20 ~1:298 at 6 V, ~3 kg.cm                  # MEASURE
+    tt=dict(rpm=200.0, stall=0.078, g=30.6),       # TT 1:48 at 6 V: 200 rpm, 0.8 kg.cm stall (SunFounder sheet)
+)
+LEG_RPM = None              # override the motor's no-load speed (None = MOTORS value)
+TT_BOX = (70.0, 18.0, 22.5)  # TT gearbox, mm: length (along x, body behind the shaft), along the shaft, height
+TT_SHAFT_FROM_END = 11.0     # output shaft centre from the gearbox front end, mm
 
 # ---------------------------------------------------------------- friction (MuJoCo uses the max of the pair)
 MU = dict(floor=0.1, rubber=0.8, pla=0.3, skid=0.25)                                    # MEASURE
