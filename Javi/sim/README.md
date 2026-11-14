@@ -1,7 +1,7 @@
 # Saltarín simulation (MuJoCo)
 
 Physics model of the robot exactly as drawn in `../jordan.FCStd`: launcher, wedge, plate, battery,
-electronics, skids, side plates, N20s and four-bar legs, on the Lab III step. Use it to check a CAD change
+electronics, skids, side plates, N20s and hexapod legs, on the Lab III step. Use it to check a CAD change
 (size, weight, balance, walking, jump) before printing.
 
 ## Setup
@@ -18,7 +18,7 @@ The exported meshes are committed, so the sim runs without FreeCAD.
 ```bash
 python build_model.py          # mass / CoM / size report, writes saltarin.xml
 python cad_check.py            # size vs the 25 cm box, mass, walking, jump robustness (~1 min, 8 cores)
-python play.py                 # 3D window: W/S walk, A/D spin, X stop, P park legs, F fire, L rewind, R reset
+python play.py                 # 3D window: arrows walk/spin, F8 stop, F9 park legs, Enter fire, F10 rewind, F12 reset
 python play.py --gap 210 --loop 70 --pin 2     # other start gap / band setup;  --flat = no step
 python jump_sim.py             # band setup x start gap, robustness, sensitivities (~5 min)
 python walk_sim.py --video     # walking studies + full mission (walk, ToF, park, fire, rewind)

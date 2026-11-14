@@ -5,11 +5,11 @@ Drive and fire Saltarín yourself in the MuJoCo viewer.
     python play.py --gap 180 --pin 2 --loop 70
     python play.py --flat             # no step
 
-Keys (click the 3D window first):
-    W / S      walk forward / backward          A / D   spin left / right
-    X          stop the legs                    P       park the legs feet-up
-    F          fire (trip the latch)            L       rewind the winch and re-latch
-    R          reset to the start               Space   pause (viewer default)
+Keys (click the 3D window first; none of them is a viewer shortcut):
+    Up / Down      walk forward / backward      Left / Right   spin left / right
+    F8             stop the legs                F9             park the legs feet-up
+    Enter          fire (trip the latch)        F10            rewind the winch and re-latch
+    F12            reset to the start           Space          pause / resume
 The overlay on the left shows the state, ToF distance, stroke and band force.
 Double-click a body and Ctrl+right-drag to push it around.
 """
@@ -30,11 +30,12 @@ ap.add_argument("--loop", type=float, default=75, help="band strand rest length,
 ap.add_argument("--pin", type=int, default=3, help="base pin height 1 (top) .. 3 (bottom)")
 ap.add_argument("--flat", action="store_true", help="no step")
 ap.add_argument("--rpm", type=float, default=None, help="leg motor no-load rpm (default: the motor's)")
-ap.add_argument("--legs", default="fourbar", choices=("fourbar", "hexapod"))
-ap.add_argument("--motor", default="n20", choices=("n20", "tt"))
+ap.add_argument("--legs", default=None, choices=("fourbar", "hexapod"), help="default: LEGS in params.py")
+ap.add_argument("--motor", default=None, choices=("n20", "tt"), help="default: LEG_MOTOR in params.py")
 args = ap.parse_args()
 
 over = dict(STEP_GAP=args.gap, BAND_L0=args.loop, PIN=args.pin, LEG_RPM=args.rpm, LEGS=args.legs, LEG_MOTOR=args.motor)
+over = {k: v for k, v in over.items() if v is not None}      # unset options fall back to params.py
 
 
 def new():
@@ -44,24 +45,27 @@ def new():
 
 
 s, w = new()
-state = dict(cmd=(0, 0), mode="stand", reset=False, q_target=None)
+state = dict(cmd=(0, 0), mode="stand", reset=False, q_target=None, paused=False)
 print(__doc__)
-print("total mass %.0f g, band energy %.2f J" % (s.M * 1000, band_energy(s.c)))
+print("%s legs + %s, total mass %.0f g, band energy %.2f J" % (s.c["LEGS"], s.c["LEG_MOTOR"], s.M * 1000, band_energy(s.c)))
+
+
+# GLFW key codes. Letters and digits are left alone: the viewer uses them for its rendering toggles.
+K_SPACE, K_ENTER, K_RIGHT, K_LEFT, K_DOWN, K_UP = 32, 257, 262, 263, 264, 265
+K_F8, K_F9, K_F10, K_F12 = 297, 298, 299, 301
+DRIVE = {K_UP: (1, 1), K_DOWN: (-1, -1), K_LEFT: (-1, 1), K_RIGHT: (1, -1)}
 
 
 def key(k):
-    c = chr(k) if k < 256 else ""
-    if c == "W": state.update(cmd=(1, 1), mode="walk")
-    elif c == "S": state.update(cmd=(-1, -1), mode="walk")
-    elif c == "A": state.update(cmd=(-1, 1), mode="walk")
-    elif c == "D": state.update(cmd=(1, -1), mode="walk")
-    elif c == "X": state.update(cmd=(0, 0), mode="stand")
-    elif c == "P": state.update(mode="park")
-    elif c == "F":
+    if k in DRIVE: state.update(cmd=DRIVE[k], mode="walk")
+    elif k == K_F8: state.update(cmd=(0, 0), mode="stand")
+    elif k == K_F9: state.update(mode="park")
+    elif k == K_ENTER:
         if s.d.eq_active[s.latch]:
             s.fire(); state.update(mode="fired")
-    elif c == "L": state.update(mode="rewind", q_target=s.d.qpos[s.stroke_q] * 1000)
-    elif c == "R": state["reset"] = True
+    elif k == K_F10: state.update(mode="rewind", q_target=s.d.qpos[s.stroke_q] * 1000)
+    elif k == K_F12: state["reset"] = True
+    elif k == K_SPACE: state["paused"] = not state["paused"]
 
 
 with mujoco.viewer.launch_passive(s.model, s.d, key_callback=key) as v:
@@ -75,7 +79,7 @@ with mujoco.viewer.launch_passive(s.model, s.d, key_callback=key) as v:
                 set_initial(s.model, s.d, s.info, w.t_up, w.t_up + math.pi)
                 s.d.eq_active[s.latch] = 1
             state.update(cmd=(0, 0), mode="stand", reset=False)
-        for _ in range(int(1 / 60 / dt)):          # ~real time at 60 fps
+        for _ in range(0 if state["paused"] else int(1 / 60 / dt)):          # ~real time at 60 fps
             m, d = s.model, s.d
             if state["mode"] == "walk":
                 w.drive(*state["cmd"])
