@@ -1,5 +1,5 @@
 """
-Kinematics of the three-leg-per-side linkage (design/CAD/andar/movimiento_*.FCStd), side frame (x along the
+Kinematics of the three-leg-per-side linkage (jordan.FCStd), side frame (x along the
 plate = robot forward, z up, crank axle C at the origin). Points come from meshes/hexapod_layout.json.
 
     crank   C -> P (crank pin, on the motor)
@@ -51,7 +51,7 @@ def geom():
     if "g" in _G:
         return _G["g"]
     if not LAYOUT.exists():
-        raise FileNotFoundError(f"{LAYOUT} missing: run  FreeCADCmd export_hexapod.py  first")
+        raise FileNotFoundError(f"{LAYOUT} missing: run  FreeCADCmd export_meshes.py  first")
     lay = json.loads(LAYOUT.read_text())
     p = {k: np.array(v, float) for k, v in lay["r"]["points"].items()}
     P, Q, D, A, B, Tr, Tf = p["P"], p["Q"], p["D"], p["A"], p["B"], p["T_rear"], p["T_front"]

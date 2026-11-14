@@ -16,17 +16,25 @@ import MeshPart
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 CAD = os.environ.get("JORDAN") or os.path.join(HERE, "..", "jordan.FCStd")
 
-# body label in the CAD -> how many to print
+# body label in the CAD -> how many to print (for the whole robot)
 PRINTED = {
+    # launcher
     "launcherBase": 1, "carriage": 1, "TopBridge": 1, "topMast": 1, "motorSpool": 1, "servoBracket": 1,
-    "hook": 1, "jumpFoot": 1, "base": 1, "wedge": 1, "skid": 2, "sidePlate": 1, "sidePlateMirrored": 1,
-    "crank": 2, "Coupler": 1, "CouplerMirror": 1, "rocker": 2,
+    "hook": 1, "jumpFoot": 1,
+    # chassis
+    "base": 1, "wedge": 1, "skid": 2,
+    # hexapod legs (teammate parts + mounts)
+    "legPlate": 1, "legPlateL": 1, "legMount": 1, "legMountL": 1, "legCrank": 2,
+    "pierna1": 4, "pierna2": 2, "uniones": 4, "conector": 2, "anilla": 20,
+    # electronics mounts
+    "driverHolder": 2, "driverClamp": 4, "latchSwitchCap": 1, "powerSwitchBox": 1,
 }
+OBSOLETE = ("sidePlate", "sidePlateMirrored", "crank", "Coupler", "CouplerMirror", "rocker")   # four-bar legs
 
 doc = FreeCAD.openDocument(CAD)
 missing = []
 for label, qty in PRINTED.items():
-    objs = doc.getObjectsByLabel(label)
+    objs = [o for o in doc.getObjectsByLabel(label) if o.TypeId == "PartDesign::Body"] or doc.getObjectsByLabel(label)
     if not objs or objs[0].Shape.isNull():
         missing.append(label)
         continue
@@ -38,5 +46,10 @@ for label, qty in PRINTED.items():
     bb = shape.BoundBox
     print(f"{label:18s} x{qty}  {shape.Volume / 1000:6.1f} cm3  "
           f"{bb.XLength:5.1f} x {bb.YLength:5.1f} x {bb.ZLength:5.1f} mm  {mesh.CountFacets} facets")
+for label in OBSOLETE:                                     # old four-bar legs: not printed any more
+    old = os.path.join(HERE, f"{label}.stl")
+    if os.path.exists(old):
+        os.remove(old)
+        print(f"removed obsolete {label}.stl")
 if missing:
     print("NOT FOUND in the CAD (renamed?):", ", ".join(missing))

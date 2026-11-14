@@ -4,7 +4,7 @@
     python compare_legs.py --quick      # fewer jump samples
 
 Designs (LEGS): "fourbar" = one four-bar leg per side + skids (jordan.FCStd)
-                "hexapod" = three legs per side (design/CAD/andar/movimiento_*.FCStd, FreeCADCmd export_hexapod.py)
+                "hexapod" = three legs per side (jordan.FCStd)
 Motors (LEG_MOTOR): "n20" (1:298, 100 rpm, 0.30 N*m) and "tt" (1:48, 200 rpm, 0.078 N*m), see MOTORS in params.py.
 
 Per combination: mass and balance, size vs the 25 cm box, straight walk (speed, crank rpm under load, how

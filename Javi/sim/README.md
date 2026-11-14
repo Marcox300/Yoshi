@@ -48,6 +48,9 @@ The export reads the top `Assembly` and its two sub-assemblies:
   skid bottoms, origin under the plate centre.
 - `meshes/cad_layout.json` stores where the launcher sits on the base, the plate size, the leg joint
   positions, the ToFs and every part's volume.
+- The hexapod legs (`hx*` links in `BaseAssembly`) go out per moving group in
+  the side frame (`meshes/hx_*.stl`) with `meshes/hexapod_layout.json`: pivots, feet, volumes and where the plates
+  sit. The four-bar parts are no longer in the CAD; their last export is kept so `LEGS="fourbar"` still runs.
 
 Parts are found by name (`launcherBase`, `carriage`, `Cylinder` ×2 = rods, `strut`, `jumpFoot`, `hook`,
 `wedge`, `battery`, `LaserSensor` ×2, `crank`, `Coupler`, `rocker`, `sidePlate`, `skid`, `Motor_N20`, …).
@@ -58,32 +61,43 @@ Revolute / Cylindrical joints.
 
 `LEGS` in `params.py` (or `build(LEGS=...)`) picks the legs; the rest of the robot stays as in `jordan.FCStd`:
 
-- `"fourbar"`: one crank-rocker leg per side + the skids, as drawn in `jordan.FCStd`.
-- `"hexapod"`: three legs per side from `../../design/CAD/andar/` (`movimiento_derecho.FCStd` = right,
-  `movimiento_izquierdo.FCStd` = its mirror, left). They replace the four-bar legs and side plates. Re-export with
-  `FreeCADCmd export_hexapod.py` after changing those files. `HEXA` places the plates (crank axle x, z; plate inner face |y|).
+- `"hexapod"` (default, chosen 13 Nov): three legs per side with an N20 on each crank, as drawn in `jordan.FCStd`
+  (teammate parts from `design/CAD/diametro4_3` plus the mounts). `HEXA = None` takes the plate
+  position from the CAD; a dict (crank axle x, z, plate inner face |y|) overrides it for what-ifs.
+  The CAD legs include the screws, nuts and anillas (one App::Part per rigid group); their steel mass comes from the
+  export (`hardware_g`, ~31 g per side), so `HEXA_PINS` only applies to older CAD builds.
+- `"fourbar"`: the earlier one crank-rocker leg per side + skids (last CAD export kept, for comparison).
 
 `LEG_MOTOR` is `"n20"` or `"tt"` (`MOTORS`: no-load rpm, stall torque, mass). The N20 uses its CAD mesh; the TT is a
 70 × 18 × 22.5 box behind the shaft. `compare_legs.py` runs every combination → `results/legs_compare.json`.
 In `walk_sim.py` the parked cranks are held by an encoder P loop, so a motor that can't hold the leg gets back-driven.
 
-### Results (7 Nov, `compare_legs.py`)
+### Results (13 Nov, `compare_legs.py`, hexapod as built in `jordan.FCStd`)
 
-Same robot otherwise. Hexapod mounted with the crank axle at x 0, z 46 (front/rear feet reach the skid bottoms).
+Same robot otherwise. Hexapod: crank axle at x 0, 46 mm up (front/rear feet reach the skid bottoms), plate inner
+faces at |y| 94 so the N20 with encoder clears the wedge (at |y| 75, as first simulated, it went through it).
 
-| | four-bar + N20 | four-bar + TT | hexapod + N20 | hexapod + TT |
+| | four-bar + N20 | four-bar + TT | **hexapod + N20** | hexapod + TT |
 |---|---|---|---|---|
-| Mass, g (legs + motors) | 869 (52) | 910 (93) | 931 (114) | 972 (155) |
-| Start size, mm | 151 × 184 × 222 | 151 × 184 × 222 | 184 × 194 × 223 | 184 × 194 × 223 |
-| Walking speed, mm/s | 35 | 31 | **83** | 46 |
-| Crank rpm under load | 84 | 78 | 78 | 42 |
-| Speed with +150 g, mm/s | 27 | 16 | **83** | 41 |
-| Spin in place, °/s | 8 | 2 | **32** | 17 |
-| Turn after 8 s straight | −14° | −16° | −8° | −2° |
-| Bob / roll while walking | 2.0 mm / 2.7° | 1.9 mm / 2.7° | 5.4 mm / 6.3° | 5.3 mm / 6.8° |
-| Jump at 180 mm, 50 random runs: clean / wall / messy / fail | **23/10/10/7** | 15/14/11/10 | 16/10/18/6 | 16/6/17/11 |
-| Full run (walk, park, fire) | OK | lands tipped over (85°) | OK | OK |
+| Mass, g (legs + motors) | 869 (52) | 910 (93) | 943 (126) | 984 (167) |
+| Start size, mm | 151 × 184 × 222 | 151 × 184 × 222 | 184 × 232 × 223 | 184 × 232 × 223 |
+| Walking speed, mm/s | 35 | 31 | **82** | 49 |
+| Crank rpm under load | 84 | 78 | 79 | 45 |
+| Speed with +150 g, mm/s | 27 | 16 | **81** | 42 |
+| Spin in place, °/s | 8 | 2 | **30** | 20 |
+| Turn after 8 s straight | −14° | −16° | −5° | −3° |
+| Bob / roll while walking | 2.0 mm / 2.7° | 1.9 mm / 2.7° | 4.7 mm / 5.2° | 4.7 mm / 5.5° |
+| Jump at 180 mm, 50 random runs: clean / wall / messy / fail | **23/10/10/7** | 15/14/11/10 | 16/9/18/7 | 15/5/17/13 |
+| Full run (walk, park, fire), one run | on the step, tilted 35–41° (borderline) | tipped over (85°) | OK | OK |
 | TT fits inside the leg plate | – | no (overlaps the side plate) | – | yes |
+
+With the full CAD (14 Nov: leg hardware, silicone foot sleeves, drivers, switches, crank axle 47 mm up so it
+parks on the skids again): hexapod + N20 is 998 g, 186 × 244 × 223 mm at the start (6 mm left in width: the M4
+nylocs stick out), 82 mm/s; `cad_check.py` 77 of 100 jumps at 180 mm end on the step. The table above is from
+before that.
+
+A single full run flips on tiny changes (re-meshing the CAD moved the four-bar one from 34° to 41°); the 50-run row is
+the number to trust.
 
 ### Can the TT motors we have move the robot?
 

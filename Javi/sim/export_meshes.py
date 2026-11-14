@@ -14,6 +14,10 @@ The CAD has a top `Assembly` holding `LauncherAssembly` and `BaseAssembly`.
   plate centre.
 - meshes/cad_layout.json holds where the launcher sits on the base, the leg pivots, the plate size,
   the ToF positions and the solid volume of every part. build_model.py reads it.
+- Hexapod legs (BaseAssembly links hx*): written per moving group in the
+  side frame (see hexapod.py) as meshes/hx_<group>_<side>.stl, with meshes/hexapod_layout.json (pivots, feet,
+  volumes, where the plates sit). If the CAD has no four-bar legs any more, their old meshes and pivots are kept
+  so LEGS="fourbar" still runs for comparison.
 """
 import json
 import os
@@ -145,12 +149,13 @@ sideplates = side(find_all(BA, "sidePlate"))
 n20s = side(find_all(BA, "Motor_N20"))
 skids_fr = sorted(skids, key=lambda o: -o.Shape.BoundBox.Center.y)          # CAD +Y first = front
 
+at = lambda l, i: l[i] if len(l) > i else None       # four-bar parts are gone once the hexapod is in
 base_parts = dict(plate=plate, wedge=find(BA, "wedge"), battery=find(BA, "battery"),
                   esp32=find(BA, "esp32"), buck=find(BA, "LM2596"), imu=find(BA, "GY_521"),
                   tof_l=tofs[0], tof_r=tofs[1], skid_f=skids_fr[0], skid_r=skids_fr[1],
-                  side_l=sideplates[0], side_r=sideplates[1], n20_l=n20s[0], n20_r=n20s[1],
-                  crank_l=cranks[0], crank_r=cranks[1], coupler_l=couplers[0], coupler_r=couplers[1],
-                  rocker_l=rockers[0], rocker_r=rockers[1])
+                  side_l=at(sideplates, 0), side_r=at(sideplates, 1), n20_l=n20s[0], n20_r=n20s[1],
+                  crank_l=at(cranks, 0), crank_r=at(cranks, 1), coupler_l=at(couplers, 0), coupler_r=at(couplers, 1),
+                  rocker_l=at(rockers, 0), rocker_r=at(rockers, 1))
 for name, o in base_parts.items():
     if o is not None:
         write(name, o.Shape, B2R)
@@ -174,8 +179,123 @@ for j in BA.Group:
     names = {p1.LinkedObject.Label.split("Mirror")[0].lower(), p2.LinkedObject.Label.split("Mirror")[0].lower()}
     sd = "l" if a.y > 0 else "r"
     key = {frozenset({"sideplate", "crank"}): "O2", frozenset({"sideplate", "rocker"}): "O4",
-           frozenset({"crank", "coupler"}): "A", frozenset({"coupler", "rocker"}): "B"}[frozenset(names)]
-    pivots[sd][key] = [round(a.x, 3), round(a.y, 3), round(a.z, 3)]
+           frozenset({"crank", "coupler"}): "A", frozenset({"coupler", "rocker"}): "B"}.get(frozenset(names))
+    if key:
+        pivots[sd][key] = [round(a.x, 3), round(a.y, 3), round(a.z, 3)]
+old_layout = os.path.join(OUT, "cad_layout.json")
+if not any(pivots.values()) and os.path.exists(old_layout):      # no four-bar in the CAD: keep the last one
+    with open(old_layout) as f:
+        pivots = json.load(f).get("legs", pivots)
+    print("no four-bar legs in the CAD: kept the previous four-bar pivots and meshes for LEGS='fourbar'")
+    for k, v in json.load(open(old_layout)).get("volume_cm3", {}).items():
+        if k.split("_")[0] in ("side", "crank", "coupler", "rocker"):
+            volumes.setdefault(k, v)
+
+
+# ---------------------------------------------------------------- N20 gearbox faces (robot frame)
+def n20_face(o, shaft_len=9.0):
+    """Shaft axis point on the gearbox face, from the motor model's r 1.25 shaft circles."""
+    pts = []
+    for e in o.Shape.Edges:
+        try:
+            c = e.Curve
+        except Exception:
+            continue
+        if c.TypeId == "Part::GeomCircle" and abs(c.Radius - 1.25) < 0.05:
+            pts.append((c.Center, c.Axis))
+    cen = o.Shape.BoundBox.Center
+    tip, ax = max(pts, key=lambda pa: (pa[0] - cen).Length)
+    ax = FreeCAD.Vector(ax)
+    if (tip - cen).dot(ax) < 0:
+        ax = -ax
+    p = to_robot(tip - ax * shaft_len)
+    return [round(p.x, 3), round(p.y, 3), round(p.z, 3)]
+
+
+n20_faces = {"l": n20_face(n20s[0]), "r": n20_face(n20s[1])}
+
+
+# ---------------------------------------------------------------- hexapod legs (side frame per side)
+def split_volume(link):
+    """(printed, steel) volume in mm3 of an assembly link: sets (App::Part) hold a printed part + hardware (hw_*)."""
+    obj = link.LinkedObject
+    kids = [c for c in obj.Group if c.TypeId == "App::Link"] if obj.TypeId == "App::Part" else []
+    if not kids:
+        return link.Shape.Volume, 0.0
+    pv = sum(c.LinkedObject.Shape.Volume for c in kids if not c.LinkedObject.Name.startswith("hw_"))
+    sv = sum(c.LinkedObject.Shape.Volume for c in kids if c.LinkedObject.Name.startswith("hw_"))
+    return pv, sv
+
+
+def export_hexapod():
+    hx = {o.Label: o for o in links_of(BA) if o.Label.startswith("hx")}
+    if not hx:
+        return None
+    sheet = doc.getObject("hexMounts") or doc.getObject("hexParams")
+    prm = lambda a: float(sheet.get(a))
+    try:                                                  # silicone sleeves on the feet add their wall
+        foot_extra = prm("tubeWall") if prm("footSleeve") > 0.5 else 0.0
+    except Exception:
+        foot_extra = 0.0
+    fast = doc.getObject("fasteners")
+    dens = float(fast.get("steelDensity")) if fast else 7.85
+    out = {}
+    fr = "hxFrame" if "hxFrameR" in hx else "hxPlate"          # sets (plate + bracket + hardware) or bare plate
+    plate_r = to_robot(hx[fr + "R"].Placement.Base)
+    crank_r = to_robot(hx["hxCrankR"].Placement.Base)
+    mount = dict(x=round(crank_r.x, 3), y_in=round(-plate_r.y, 3), z=round(crank_r.z, 3))
+    for sd, tag, sg in (("l", "L", 1), ("r", "R", -1)):
+        off = FreeCAD.Vector(mount["x"], sg * mount["y_in"], mount["z"])
+        M = FreeCAD.Matrix(B2R)
+        M.move(-off)                                      # robot frame -> side frame (pure shift)
+        side2 = lambda v: (lambda q: [round(q.x, 3), round(q.z, 3)])(M.multVec(v))
+        L = lambda n: hx[n + tag]
+        groups = dict(
+            frame=[fr] + (["hxMount"] if "hxMount" + tag in hx else [])
+            + [n[:-1] for n in hx if n.endswith(tag) and n[:-1].rstrip("0123456789") in ("hxSpacerA", "hxSpacerB", "hxSpacerD")],
+            crank=["hxCrank"], mid=["hxMiddle"], conn=["hxRocker"], rear=["hxLegRear"], front=["hxLegFront"],
+            link_rear=["hxLinkRear"] + [n[:-1] for n in hx if n.endswith(tag) and n.startswith("hxSpacerRear")],
+            link_front=["hxLinkFront"] + [n[:-1] for n in hx if n.endswith(tag) and n.startswith("hxSpacerFront")],
+        )
+        vols, steel = {}, {}
+        for g, names in groups.items():
+            shp = L(names[0]).Shape
+            for n in names[1:]:
+                shp = shp.fuse(L(n).Shape)
+            write("hx_%s_%s" % (g, sd), shp, M)
+            pv, sv = zip(*(split_volume(L(n)) for n in names))
+            vols[g] = round(sum(pv) / 1000.0, 2)
+            steel[g] = round(sum(sv) * dens / 1000.0, 2)
+        # older builds: spacers (anilla) only as joint offsets in the CAD assembly: add their volume for the mass
+        if not any(n.startswith("hxSpacer") for n in hx) and fr == "hxPlate":
+            an = [o for o in doc.getObjectsByLabel("anilla") if o.TypeId == "PartDesign::Body"]
+            va = an[0].Shape.Volume / 1000.0 if an else 0.0
+            n_fixed = 2 * prm("legLayer") + prm("rockerLayer")         # under the front/rear legs and the rocker
+            n_front = max(prm("legLayer") - 2, 0)                       # between the front link and its leg
+            vols["frame"] = round(vols["frame"] + n_fixed * va, 2)
+            vols["link_front"] = round(vols["link_front"] + n_front * va, 2)
+        V = FreeCAD.Vector
+        pts = dict(
+            C=side2(L("hxCrank").Placement.Base), A=side2(L("hxLegRear").Placement.Base), B=side2(L("hxLegFront").Placement.Base),
+            D=side2(L("hxRocker").Placement.Base),
+            P=side2(L("hxCrank").Placement.multVec(V(-prm("crankR"), 0, 0))),
+            Q=side2(L("hxMiddle").Placement.multVec(V(prm("midLen"), 0, 0))),
+            T_rear=side2(L("hxLinkRear").Placement.Base), T_front=side2(L("hxLinkFront").Placement.Base),
+            F_rear=side2(L("hxLegRear").Placement.multVec(V(-prm("legHalf"), 0, 0))),
+            F_front=side2(L("hxLegFront").Placement.multVec(V(-prm("legHalf"), 0, 0))),
+            F_mid=side2(L("hxMiddle").Placement.multVec(V(-prm("midLen"), 0, 0))),
+        )
+        ys = [M.multVec(L(n).Shape.BoundBox.Center).y for n in (fr, "hxLegRear")]
+        out[sd] = dict(file=os.path.abspath(CAD), points=pts, foot_r=prm("footR") + foot_extra, volume_cm3=vols, hardware_g=steel,
+                       y_out=[round(min(ys), 1), round(max(ys), 1)])
+    out["mount"] = mount
+    with open(os.path.join(OUT, "hexapod_layout.json"), "w") as f:
+        json.dump(out, f, indent=1)
+    print("hexapod mount (robot frame):", mount)
+    return mount
+
+
+hexa_mount = export_hexapod()
 
 # ---------------------------------------------------------------- tof: front face centre + facing
 tof = {}
@@ -190,7 +310,7 @@ layout = dict(
     latched_carriage_centre=latched_centre,
     plate=dict(len=round(plate_len, 2), wid=round(plate_wid, 2), z_bottom=round(pb.ZMin - z_floor, 2),
                x_front=round(max(ys) - yc, 2), x_rear=round(min(ys) - yc, 2)),
-    legs=pivots, tof=tof, volume_cm3=volumes,
+    legs=pivots, tof=tof, volume_cm3=volumes, n20_face=n20_faces, hexapod_mount=hexa_mount,
 )
 with open(os.path.join(OUT, "cad_layout.json"), "w") as f:
     json.dump(layout, f, indent=1)

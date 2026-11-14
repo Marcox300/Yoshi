@@ -60,15 +60,15 @@ LEG = dict(r=10.0, o4x=19.0, o4y=15.0, c=19.0, b=20.0, s=22.5, q=-44.0)
 LEG_FOOT_R = 4.0            # rounded foot tip on the coupler
 LEG_DROP = 0.0              # mm: move the whole leg mechanism this much lower than drawn / than HEXA["z"]
 
-# which legs: "fourbar" = one crank-rocker leg per side + skids, as in jordan.FCStd
-#             "hexapod" = three legs per side, design/CAD/andar/movimiento_{derecho,izquierdo}.FCStd
-#                         (FreeCADCmd export_hexapod.py), in place of the four-bar legs and side plates
-LEGS = "fourbar"
+# which legs: "hexapod" = three legs per side + N20 on the crank, as in jordan.FCStd (chosen 13 Nov,
+#                         exported by export_meshes.py)
+#             "fourbar" = the earlier one crank-rocker leg per side + skids (kept for comparison)
+LEGS = "hexapod"
 # where the hexapod plates go (robot frame, mm): crank axle at x, z; plate inner face at |y| = y_in.
-# z = 46: the front/rear feet reach the skid bottoms at their lowest, the middle feet go ~10 mm lower.
-HEXA = dict(x=0.0, y_in=75.0, z=46.0)
+# None = as drawn in jordan.FCStd (meshes/hexapod_layout.json "mount"); a dict overrides it for what-ifs.
+HEXA = None
 HEXA_FILL = 0.8             # printed fraction of the CAD volume: 4 mm parts print almost solid  # MEASURE
-HEXA_PINS = 4.0             # g per side: pins, screws, washers                                  # MEASURE
+HEXA_PINS = 4.0             # g per side: pins, screws (only for CAD builds without modelled hardware) # MEASURE
 
 # leg motor, one per side, directly on the crank. Linear torque-speed line from these two numbers.
 LEG_MOTOR = "n20"

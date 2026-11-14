@@ -230,11 +230,16 @@ def _chassis(w, c, bat):
         w(f'<site name="{sname}" pos="{mm(t["x"], t["y"], t["z"])}" euler="0 {math.pi / 2} 0" size="0.003"/>')
 
 
+def hexa_mount(c):
+    """Where the hexapod plates sit: HEXA in params.py, or (None) as drawn in jordan.FCStd."""
+    return c["HEXA"] or HX.geom()["lay"]["mount"]
+
+
 def leg_axles(c):
-    """Crank axle (robot frame, mm) and plate inner face |y| per side, for the legs in use."""
+    """Crank axle (robot frame, mm) and the |y| of the plate face the motor bolts to, per side."""
     if c["LEGS"] == "fourbar":
-        return {sd: (np.array(g["O2"]), 75.0) for sd, g in leg_layout(c).items()}
-    h = c["HEXA"]
+        return {sd: (np.array(g["O2"]), 70.0) for sd, g in leg_layout(c).items()}
+    h = hexa_mount(c)
     return {sd: (np.array([h["x"], (1 if sd == "l" else -1) * h["y_in"], h["z"] - c["LEG_DROP"]]), h["y_in"])
             for sd in "lr"}
 
@@ -243,11 +248,14 @@ def _leg_motors(w, c):
     """N20: the CAD mesh, moved to the crank axle in use. TT: a box (TT_BOX) inside the plate, body behind
     the shaft. Visual only, but they carry the motor mass."""
     _, _, g = leg_motor(c)
-    O2_cad = {sd: np.array(p["O2"]) for sd, p in cad_layout()["legs"].items()}
+    lay = cad_layout()
     for sd, (ax, y_in) in leg_axles(c).items():
         if c["LEG_MOTOR"] == "n20":
-            sh = ax - O2_cad[sd]
-            sh[1] = 0.0
+            # move the exported N20 so its gearbox face sits on this design's plate face, shaft on the axle
+            face = np.array(lay["n20_face"][sd]) if "n20_face" in lay else np.array(lay["legs"][sd]["O2"])
+            sh = np.array([ax[0], (1 if sd == "l" else -1) * y_in, ax[2]]) - face
+            if "n20_face" not in lay:
+                sh[1] = 0.0
             w(f'<geom name="legmotor_{sd}" class="vis" type="mesh" mesh="n20_{sd}" pos="{mm(*sh)}" material="steel" '
               f'mass="{g / 1000}"/>')
         else:
@@ -302,9 +310,12 @@ def _legs(w, c, legs):
 
 
 def hexa_mass(c):
-    """g per group per side: CAD volume x 1.24 x HEXA_FILL (+ pins on the frame)."""
-    vol = HX.geom()["lay"]["r"]["volume_cm3"]
-    return {k: v * 1.24 * c["HEXA_FILL"] + (c["HEXA_PINS"] if k == "frame" else 0.0) for k, v in vol.items()}
+    """g per group per side: printed CAD volume x 1.24 x HEXA_FILL + the modelled screws / nuts (steel). Older CAD
+    builds without hardware: HEXA_PINS on the frame instead."""
+    lay = HX.geom()["lay"]["r"]
+    vol, hw = lay["volume_cm3"], lay.get("hardware_g")
+    extra = lambda k: hw.get(k, 0.0) if hw else (c["HEXA_PINS"] if k == "frame" else 0.0)
+    return {k: v * 1.24 * c["HEXA_FILL"] + extra(k) for k, v in vol.items()}
 
 
 def _legs_hexapod(w, c):
@@ -517,7 +528,7 @@ def mass_report(model, info):
     x_line = sole[0] + (com[2] - sole[2]) * math.tan(tilt)      # thrust line: through the sole centre along u
     if c["LEGS"] == "hexapod":
         hs = info["leg_stats"]["hexa"]
-        z0 = c["HEXA"]["z"] - c["LEG_DROP"]
+        z0 = hexa_mount(c)["z"] - c["LEG_DROP"]
         below = lambda zc: round(float(-(z0 + zc - HX.geom()["foot_r"])), 1)
         feet = dict(middle=below(hs["mid_z_min"]), front_rear=below(hs["outer_z_min"]),
                     parked_lowest=below(hs["park_low"]))
