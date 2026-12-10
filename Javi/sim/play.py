@@ -61,7 +61,7 @@ def key(k):
     elif k == K_F8: state.update(cmd=(0, 0), mode="stand")
     elif k == K_F9: state.update(mode="park")
     elif k == K_ENTER:
-        if s.d.eq_active[s.latch]:
+        if s.latched():
             s.fire(); state.update(mode="fired")
     elif k == K_F10: state.update(mode="rewind", q_target=s.d.qpos[s.stroke_q] * 1000)
     elif k == K_F12: state["reset"] = True
@@ -77,7 +77,7 @@ with mujoco.viewer.launch_passive(s.model, s.d, key_callback=key) as v:
         if state["reset"]:
             with v.lock():
                 set_initial(s.model, s.d, s.info, w.t_up, w.t_up + math.pi)
-                s.d.eq_active[s.latch] = 1
+                s.fired_at, s.servo_target = None, 0.0
             state.update(cmd=(0, 0), mode="stand", reset=False)
         for _ in range(0 if state["paused"] else int(1 / 60 / dt)):          # ~real time at 60 fps
             m, d = s.model, s.d
@@ -88,20 +88,17 @@ with mujoco.viewer.launch_passive(s.model, s.d, key_callback=key) as v:
             else:
                 w.drive(0, 0)
             s.apply_bands()
-            if state["mode"] == "rewind":
-                q = d.qpos[s.stroke_q] * 1000
-                state["q_target"] = max(0.0, state["q_target"] - 16.0 * dt)
-                f = -band_force(q, s.c) - 400.0 * (q - state["q_target"]) - 2000.0 * d.qvel[s.stroke_v]
-                d.qfrc_applied[s.stroke_v] += min(f, 0.0)
-                if q < 0.5 and state["q_target"] <= 0:
-                    d.eq_active[s.latch] = 1
+            if state["mode"] == "rewind":       # wind 3 mm past the catch, then slack: the carriage drops onto the hook
+                state["q_target"] = max(-3.0, state["q_target"] - 16.0 * dt)
+                s.winch(state["q_target"])
+                if state["q_target"] <= -3.0 and d.qpos[s.stroke_q] * 1000 < -2.5:
                     state["mode"] = "stand"
             mujoco.mj_step(m, d)
         q = s.d.qpos[s.stroke_q] * 1000
         v.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
                      "state\nToF\nstroke\nbands\nCoM z\npitch",
                      "%s%s\n%.0f mm\n%.1f mm\n%.0f N\n%.0f mm\n%.1f deg" % (
-                         state["mode"], "" if not s.d.eq_active[s.latch] else " (latched)",
+                         state["mode"], " (latched)" if s.latched() else "",
                          s.tof_mm(), q, band_force(q, s.c), s.com()[2] * 1000, s.pitch_deg())))
         v.sync()
         time.sleep(max(0.0, 1 / 60 - (time.time() - t0)))

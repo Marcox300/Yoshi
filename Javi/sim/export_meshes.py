@@ -24,6 +24,7 @@ import os
 
 import FreeCAD
 import MeshPart
+import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 CAD = os.environ.get("JORDAN") or os.path.join(HERE, "..", "jordan.FCStd")
@@ -113,9 +114,17 @@ rods = sorted(find_all(LA, "Cylinder"), key=lambda o: o.Shape.BoundBox.Center.x)
 frame = dict(base=find(LA, "launcherBase"), bridge=find(LA, "TopBridge"), mast=find(LA, "topMast"),
              spool=find(LA, "motorSpool"), rod_l=rods[0], rod_r=rods[1], bracket=find(LA, "servoBracket"),
              servo=find(LA, "SG90"), motor=find(LA, "JGA25"), pulley=find(LA, "SKF_625"))
+def servo_without_horns(o):
+    """The SG90 model carries its horns; the sim moves its own horn (build_model._latch), so leave them out:
+    they are the children wholly in front of the servo (launcher y < -16)."""
+    keep = [c.Shape.transformed(o.Placement.toMatrix()) for c in o.LinkedObject.Group
+            if c.Shape.Volume > 0 and c.Shape.transformed(o.Placement.toMatrix()).BoundBox.YMax >= -16.0]
+    return Part.makeCompound(keep) if keep else o.Shape
+
+
 for name, o in frame.items():
     if o is not None:
-        write(name, o.Shape)
+        write(name, servo_without_horns(o) if name == "servo" else o.Shape)
         vol(name, o)
 
 hook = find(LA, "hook")

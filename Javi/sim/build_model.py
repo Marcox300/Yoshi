@@ -14,7 +14,8 @@ Bodies:
               LEGS="hexapod": crank, middle leg + rocker, front and rear legs + links per side (3 loops)
               either way the crank is on a velocity motor (LEG_MOTOR: N20 or TT)
 The bands are not geometry: band_force(q) is applied to the stroke joint every step (see sim_common.py).
-The latch is an equality that pins stroke = 0 until it is switched off.
+The latch is real: the carriage roller rests on a hinged hook (spring + stop); a position servo swings the SG90 horn
+into the hook's pin to fire. See LATCH and _latch().
 """
 import json
 import math
@@ -39,6 +40,26 @@ HEXA_GROUPS = ("frame", "crank", "mid", "conn", "rear", "front", "link_rear", "l
 HEXA_PARENT = dict(mid="crank", link_rear="crank", link_front="crank")         # the rest hang off the chassis
 ELEC_SHARE = dict(esp32=10.0, buck=12.0, imu=3.0, tof_l=2.0, tof_r=2.0)   # g, out of MASS["electronics"]
 LATCH_SHARE = dict(hook=4.0, bracket=6.0, servo=9.0)                       # g, out of MASS["latch"]
+
+# Latch mechanism, launcher coordinates (mm), from jordanv2.FCStd. Hook sketch (Sketch053) points (sx, sy) sit at
+# launcher (PIVOT.x - sx, PIVOT.z + sy). The hook opens when its jaw moves +x (tail -x); the SG90 horn pushes a pin on
+# the tail. Closed, the roller's load holds it shut (catch face tilted 2 deg, ~0.1 N*m); ~3 deg open, it pulls it open.
+LATCH = dict(
+    pivot=(30.0, -15.5, 124.0),            # hook pivot (M3 into the bridge); hook plate y -18.5..-12.5
+    jaw=((-4, -22.5), (6, -22.85), (16, -22.85), (16, -30), (-4, -25)),   # catch face + ramp, (x, z) from the pivot
+    pin=(1.5, 15.5, 1.5, -18.5, -21.0),    # pusher pin on the tail: x, z from pivot, radius, y from -> to
+    roller=(30.0, -14.5, 4.5, 5.0, 2.0),   # 623ZZ on the carriage: x, y, z from the carriage centre, radius, half width
+    horn=(34.7, -19.75, 149.0),            # SG90 output shaft; horn arm plate y -20.45..-19.05
+    horn_len=13.9, horn_r=2.1,             # single-arm horn, tip centre / half width (stock arm, untrimmed)
+    horn_rest_deg=3.5,                     # rest: arm hanging down, tilted toward +x, touching the pin (make_hook_pin.py)
+    fire_deg=35.0,                         # servo swing to trip (hook opens ~20 deg; ~3 deg is enough)
+    servo_speed=10.5,                      # rad/s (SG90: 0.1 s / 60 deg)
+    servo_torque=0.18,                     # N*m (SG90 stall, 4.8 V)
+    hold_s=0.3,                            # servo returns to rest this long after firing (so the hook can re-catch)
+    spring=(0.03, -0.3),                   # hook return spring: N*m/rad, rest angle (rad, past the stop -> preload)
+    open_max=0.6,                          # rad, hook free-swing limit
+    overtravel=4.0,                        # mm the winch can pull the carriage above latched (re-catch)
+)
 
 
 # ---------------------------------------------------------------- helpers
@@ -278,9 +299,10 @@ def _launcher(w, c, R, OL):
     w(f'<geom name="motor" type="mesh" mesh="motor" material="steel" mass="{m["motor"] / 1000}"/>')
     w(f'<geom name="pulley" class="vis" type="mesh" mesh="pulley" material="steel" mass="{m["pulley"] / 1000}"/>')
     rgba = {"hook": ".85 .55 .25 1", "bracket": ".34 .52 .72 1", "servo": ".2 .25 .7 1"}
-    for n, g in LATCH_SHARE.items():
-        w(f'<geom name="{n}" class="vis" type="mesh" mesh="{n}" rgba="{rgba[n]}" '
-          f'mass="{m["latch"] * g / sum(LATCH_SHARE.values()) / 1000:.6g}"/>')
+    latch_g = {n: m["latch"] * g / sum(LATCH_SHARE.values()) / 1000 for n, g in LATCH_SHARE.items()}
+    for n in ("bracket", "servo"):
+        w(f'<geom name="{n}" class="vis" type="mesh" mesh="{n}" rgba="{rgba[n]}" mass="{latch_g[n]:.6g}"/>')
+    _latch(w, latch_g["hook"], rgba["hook"])
     w(f'<geom name="lscrews" class="vis" type="sphere" pos="{mm(0, 0, 50)}" size="0.002" rgba="0 0 0 0" mass="{m["launcher_screws"] / 1000}"/>')
     for sx in (-14, 14):
         w(f'<site name="bpin{"lr"[sx > 0]}" pos="{mm(sx, 0, c["BASE_PIN_Z"][c["PIN"]])}" size="0.002"/>')
@@ -288,9 +310,12 @@ def _launcher(w, c, R, OL):
     # moving part: carriage + LM8SUUs + struts + foot (meshes relative to the latched carriage centre)
     zc = c["CARRIAGE_Z_LOADED"]
     w(f'<body name="mover" pos="{mm(0, 0, zc)}">')
-    w(f'<joint name="stroke" type="slide" axis="0 0 -1" range="0 {c["STROKE"] / 1000}" limited="true" '
-      f'solreflimit="0.002 1" damping="0.5" frictionloss="1.0" armature="0.001"/>')
+    w(f'<joint name="stroke" type="slide" axis="0 0 -1" range="{-LATCH["overtravel"] / 1000} {c["STROKE"] / 1000}" '
+      f'limited="true" solreflimit="0.002 1" damping="0.5" frictionloss="1.0" armature="0.001"/>')
     w(f'<geom name="carriage" type="mesh" mesh="carriage" material="pla2" mass="{cad["carriage"] * 0.7 / 1000}"/>')
+    rx, ry, rz, rr, rh = LATCH["roller"]       # 623ZZ + M3x40 on the carriage's back face: what the hook holds
+    w(f'<geom name="roller" type="cylinder" fromto="{mm(rx, ry - rh, rz, rx, ry + rh, rz)}" size="{rr / 1000}" '
+      f'contype="0" conaffinity="0" material="steel" mass="{m["latch_roller"] / 1000}"/>')
     for sx in (-42, 42):
         w(f'<geom class="vis" type="cylinder" fromto="{mm(sx, 0, -8.5, sx, 0, 8.5)}" size="0.0077" material="steel" mass="{m["lm8suu"] / 1000}"/>')
     w(f'<geom class="vis" type="mesh" mesh="struts" rgba=".1 .1 .1 1" mass="{2 * m["strut"] / 1000}"/>')
@@ -301,6 +326,38 @@ def _launcher(w, c, R, OL):
         w(f'<site name="cpin{"lr"[sx > 0]}" pos="{mm(sx, 0, c["CARRIAGE_PIN_Z"] - zc)}" size="0.002"/>')
     w('</body>')   # mover
     w('</body>')   # launcher
+
+
+def _latch(w, hook_mass, rgba):
+    """Hook on a hinge (spring-closed against its stop) and the SG90 horn on a position servo, both inside the
+    launcher body. They touch only each other and the carriage roller (explicit contact pairs in _compile)."""
+    L = LATCH
+    px, py, pz = L["pivot"]
+    k, ref = L["spring"]
+    w(f'<body name="hook" pos="{mm(px, py, pz)}">')
+    w(f'<joint name="hook" type="hinge" axis="0 -1 0" range="0 {L["open_max"]}" limited="true" stiffness="{k}" '
+      f'springref="{ref}" damping="0.0005" armature="2e-6" solreflimit="0.002 1"/>')
+    w(f'<geom name="hook" class="vis" type="mesh" mesh="hook" pos="{mm(-px, -py, -pz)}" rgba="{rgba}" mass="{hook_mass:.6g}"/>')
+    w(f'<geom name="jaw" type="mesh" mesh="jaw" contype="0" conaffinity="0" rgba="{rgba}" mass="1e-6"/>')
+    x, z, r, y0, y1 = L["pin"]
+    w(f'<geom name="pin" type="cylinder" fromto="{mm(x, y0 - py, z, x, y1 - py, z)}" size="{r / 1000}" '
+      f'contype="0" conaffinity="0" rgba="{rgba}" mass="1e-6"/>')
+    w('</body>')
+    hx, hy, hz = L["horn"]
+    a = math.radians(L["horn_rest_deg"])
+    w(f'<body name="horn" pos="{mm(hx, hy, hz)}">')
+    w(f'<joint name="horn" type="hinge" axis="0 1 0" range="-0.3 1.2" limited="true" damping="0.002" armature="1e-5"/>')
+    w(f'<geom name="horn" type="capsule" fromto="{mm(0, 0, 0, L["horn_len"] * math.sin(a), 0, -L["horn_len"] * math.cos(a))}" '
+      f'size="{L["horn_r"] / 1000}" contype="0" conaffinity="0" rgba=".95 .95 .95 1" mass="0.0005"/>')
+    w(f'<geom class="vis" type="cylinder" fromto="{mm(0, -0.7, 0, 0, 0.7, 0)}" size="0.0035" rgba=".95 .95 .95 1" mass="1e-6"/>')
+    w('</body>')
+
+
+def jaw_mesh_vertices():
+    """Convex jaw (catch face + ramp + spine foot) in the hook body frame, metres, for <mesh vertex=...>."""
+    hw = 3.0     # half the 6 mm plate
+    pts = [(x, y, z) for x, z in LATCH["jaw"] for y in (-hw, hw)]
+    return " ".join(f"{v / 1000:.6g}" for p in pts for v in p)
 
 
 def _legs(w, c, legs):
@@ -436,6 +493,7 @@ def _compile(c, bat, with_step):
         extra = tuple(n for n in extra if not n.startswith("n20"))
     for nm in LAUNCHER_MESHES + CHASSIS_MESHES + extra:
         w(f'<mesh name="{nm}" file="{nm}.stl"/>')
+    w(f'<mesh name="jaw" vertex="{jaw_mesh_vertices()}"/>')
     w('</asset>')
 
     w('<worldbody>')
@@ -476,8 +534,13 @@ def _compile(c, bat, with_step):
         for side in "lr":
             anchor = legs[side]["B"] - legs[side]["A"]
             w(f'<connect name="loop_{side}" body1="coupler_{side}" body2="rocker_{side}" anchor="{mm(*anchor)}" solref="0.002 1"/>')
-    w('<joint name="latch" joint1="stroke" polycoef="0 0 0 0 0" solref="0.002 1"/>')
     w('</equality>')
+
+    # the latch: roller on the hook's jaw (low friction, it is a bearing), horn on the hook's pin
+    w('<contact>'
+      '<pair geom1="roller" geom2="jaw" condim="3" friction="0.05 0.05 0.005 0.0001 0.0001" solref="0.001 1" solimp="0.95 0.99 0.0005"/>'
+      '<pair geom1="horn" geom2="pin" condim="3" friction="0.3 0.3 0.005 0.0001 0.0001" solref="0.001 1" solimp="0.95 0.99 0.0005"/>'
+      '</contact>')
 
     rpm, stall, _ = leg_motor(c)
     w0 = rpm * 2 * math.pi / 60
@@ -485,6 +548,9 @@ def _compile(c, bat, with_step):
     for side in "lr":
         w(f'<velocity name="m_{side}" joint="crank_{side}" kv="{stall / w0:.6g}" ctrlrange="{-w0:.4f} {w0:.4f}" '
           f'forcerange="{-stall} {stall}" forcelimited="true"/>')
+    tq = LATCH["servo_torque"]
+    w(f'<position name="servo" joint="horn" kp="{tq / math.radians(5):.4g}" ctrlrange="-0.3 1.2" '
+      f'forcerange="{-tq} {tq}" forcelimited="true"/>')       # full torque past 5 deg of error; speed: Sim ramps ctrl
     w('</actuator>')
 
     w('<sensor><rangefinder name="tof" site="tof"/><rangefinder name="tof_r" site="tof_r"/></sensor>')
@@ -548,8 +614,8 @@ def mass_report(model, info):
 MASS_GROUPS = {
     "launcher frame": ("base", "bridge", "mast", "spool", "rod_l", "rod_r", "lscrews"),
     "winch motor + pulley": ("motor", "pulley"),
-    "latch (SG90, hook, bracket)": ("hook", "bracket", "servo"),
-    "moving part (carriage, LM8SUU, struts, foot, 1/3 bands)": ("carriage", "lm8suu", "struts", "foot", "bands"),
+    "latch (SG90, hook, bracket)": ("hook", "bracket", "servo", "horn", "jaw", "pin"),
+    "moving part (carriage, LM8SUU, struts, foot, 1/3 bands, roller)": ("carriage", "lm8suu", "struts", "foot", "bands", "roller"),
     "plate": ("plate",), "wedge": ("wedge",), "skids": ("skid_f", "skid_r"), "battery": ("battery",),
     "electronics + wiring + screws": ("esp32", "buck", "imu", "tof_l", "tof_r", "electronics"),
     "legs (side plates, links, motors)": ("legplate_l", "legplate_r", "legmotor_l", "legmotor_r", "crank_l", "crank_r",

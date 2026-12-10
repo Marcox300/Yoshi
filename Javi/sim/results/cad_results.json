@@ -1,13 +1,13 @@
 {
  "mass": {
-  "total_g": 998.5,
-  "moving_g": 72.0,
+  "total_g": 1003.0,
+  "moving_g": 76.0,
   "com_mm": [
-   20.4,
-   0.4,
-   70.8
+   20.5,
+   0.2,
+   71.3
   ],
-  "com_off_thrust_mm": 4.6,
+  "com_off_thrust_mm": 4.5,
   "battery_shift_mm": [
    0.0,
    0.0
@@ -29,8 +29,8 @@
  "mass_groups": {
   "launcher frame": 232.2,
   "winch motor + pulley": 100.0,
-  "latch (SG90, hook, bracket)": 19.0,
-  "moving part (carriage, LM8SUU, struts, foot, 1/3 bands)": 72.0,
+  "latch (SG90, hook, bracket)": 19.5,
+  "moving part (carriage, LM8SUU, struts, foot, 1/3 bands, roller)": 76.0,
   "plate": 54.0,
   "wedge": 89.0,
   "skids": 26.0,
@@ -88,45 +88,45 @@
  "walk_vs_leg_drop": [
   {
    "drop_mm": 0.0,
-   "speed_mm_s": 82.0,
+   "speed_mm_s": 82.1,
    "slip": -0.24,
-   "heading_deg": -3.2,
+   "heading_deg": -3.3,
    "bob_mm": 4.7
   },
   {
    "drop_mm": 1.0,
    "speed_mm_s": 80.7,
    "slip": -0.22,
-   "heading_deg": -0.3,
+   "heading_deg": -0.1,
    "bob_mm": 5.2
   },
   {
    "drop_mm": 2.0,
-   "speed_mm_s": 78.7,
+   "speed_mm_s": 78.8,
    "slip": -0.19,
-   "heading_deg": 0.5,
+   "heading_deg": 0.6,
    "bob_mm": 5.2
   },
   {
    "drop_mm": 2.5,
-   "speed_mm_s": 78.8,
+   "speed_mm_s": 78.9,
    "slip": -0.19,
-   "heading_deg": 0.7,
-   "bob_mm": 17.5
+   "heading_deg": 1.0,
+   "bob_mm": 20.4
   },
   {
    "drop_mm": 3.0,
    "speed_mm_s": 78.8,
    "slip": -0.19,
-   "heading_deg": 1.1,
-   "bob_mm": 32.6
+   "heading_deg": 1.2,
+   "bob_mm": 35.0
   }
  ],
  "gap_sweep": [
   {
    "gap": 60,
    "outcome": "fail",
-   "tilt": 23
+   "tilt": 18
   },
   {
    "gap": 90,
@@ -151,17 +151,17 @@
   {
    "gap": 210,
    "outcome": "messy",
-   "tilt": 51
+   "tilt": 11
   },
   {
    "gap": 240,
    "outcome": "messy",
-   "tilt": 1
+   "tilt": 10
   },
   {
    "gap": 270,
    "outcome": "messy",
-   "tilt": 11
+   "tilt": 10
   },
   {
    "gap": 300,
@@ -172,24 +172,24 @@
  "robust": [
   {
    "gap": 150,
-   "clean": 27,
-   "wall": 9,
-   "messy": 26,
-   "fail": 38
+   "clean": 28,
+   "wall": 8,
+   "messy": 31,
+   "fail": 33
   },
   {
    "gap": 180,
    "clean": 27,
-   "wall": 12,
-   "messy": 38,
-   "fail": 23
+   "wall": 11,
+   "messy": 40,
+   "fail": 22
   },
   {
    "gap": 210,
-   "clean": 20,
+   "clean": 18,
    "wall": 8,
-   "messy": 46,
-   "fail": 26
+   "messy": 51,
+   "fail": 23
   }
  ]
 }

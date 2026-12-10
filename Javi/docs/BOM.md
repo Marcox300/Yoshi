@@ -59,7 +59,7 @@ Prices are rough (AliExpress low end, Amazon.es high end, Nov 2026), per line, i
 | N20 gear motor **with encoder**, 6 V, ~100 rpm | 2 | **buy** | 16–24 | Legs. **Shaft ≤ 8 mm from the gearbox face** if the listing lets you choose; longer → the 2 mm spacer (see §4) |
 | TB6612FNG motor driver (20.5 × 20.1 board) | 2 | **buy** | 6–10 | Board 1: the two N20s. Board 2: both channels in parallel for the winch |
 | LM2596 buck converter (≥ 2 A) | 1 | **buy** | 2–4 | 5–6 V for the SG90 and logic |
-| SG90 micro servo | 1 | have | | Latch trigger |
+| SG90 micro servo | 1 | have | | Latch trigger. Use the **single-arm horn from its bag**, stock length (14–17 mm shaft → tip), on its screw; it pushes the pin on the hook (`make_hook_pin.py`) |
 | Battery: Gecoty 6 V 2400 mAh NiMH, 5 × AA in a row | 1 | have | | ~73 × 15 × 51 mm; holder slot 75 × 16. Check its plug (SM-2P / JST-SM) |
 | Matching battery plug pigtail (SM-2P / JST-SM) | 1 | **buy** | 1–3 | So the pack comes off for charging |
 | Micro switch **KW12-3** (roller lever) | 1 | **buy** | 1–3 | LATCHED switch in the bridge notch |

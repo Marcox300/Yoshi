@@ -5,7 +5,7 @@ import subprocess
 import mujoco
 import numpy as np
 
-from build_model import band_energy, band_force, build, set_initial
+from build_model import LATCH, band_energy, band_force, build, set_initial
 
 G = 9.81
 
@@ -19,7 +19,9 @@ class Sim:
         set_initial(m, self.d, self.info)
         self.stroke_q = m.joint("stroke").qposadr[0]
         self.stroke_v = m.joint("stroke").dofadr[0]
-        self.latch = m.equality("latch").id
+        self.hook_q = m.joint("hook").qposadr[0]
+        self.servo = m.actuator("servo").id
+        self.servo_target = 0.0       # rad from the rest pose; the ctrl follows it at SG90 speed
         self.root = m.body("chassis").id
         self.M = m.body_subtreemass[self.root]
         self.robot_geoms = set(np.where(np.isin(m.geom_bodyid, self._robot_bodies()))[0])
@@ -41,10 +43,35 @@ class Sim:
         if qd > 0:
             f *= self.c["BAND_RETURN"]
         d.qfrc_applied[self.stroke_v] = f
+        self.drive_servo()
+
+    def drive_servo(self):
+        """SG90: swing to fire_deg on fire(), back to rest hold_s later, never faster than servo_speed."""
+        d = self.d
+        if self.fired_at is not None and d.time - self.fired_at > LATCH["hold_s"]:
+            self.servo_target = 0.0
+        dmax = LATCH["servo_speed"] * self.model.opt.timestep
+        u = d.ctrl[self.servo]
+        d.ctrl[self.servo] = u + np.clip(self.servo_target - u, -dmax, dmax)
 
     def fire(self):
-        self.d.eq_active[self.latch] = 0
+        """Command the servo to trip the hook. The carriage goes when the hook has opened (~20-30 ms later)."""
+        self.servo_target = math.radians(LATCH["fire_deg"])
         self.fired_at = self.d.time
+
+    def hook_deg(self):
+        return math.degrees(self.d.qpos[self.hook_q])
+
+    def latched(self):
+        """Roller sitting on a closed hook."""
+        return self.hook_deg() < 3.0 and self.d.qpos[self.stroke_q] * 1000 < 2.0
+
+    def winch(self, q_target_mm):
+        """Cord pull while rewinding: holds the carriage at q_target (mm, negative = over-travel), only pulls."""
+        d = self.d
+        q = d.qpos[self.stroke_q] * 1000
+        f = -band_force(q, self.c) - 400.0 * (q - q_target_mm) - 2000.0 * d.qvel[self.stroke_v]
+        d.qfrc_applied[self.stroke_v] += max(min(f, 0.0), -250.0)
 
     def step(self, n=1):
         for _ in range(n):

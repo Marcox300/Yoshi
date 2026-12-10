@@ -176,7 +176,11 @@ Any of them can also be passed to `build()`: `build(BAND_L0=70, PIN=2, EXTRA_MAS
   where the CAD puts them. The carriage + struts + foot is one body on a slide joint along the rods (81 mm stroke).
 - **Bands**: not geometry. A neo-Hookean force `F = n·G·A·(λ − 1/λ²)` on the slide joint: 4 strands of
   6×9 mm latex, G ≈ 0.45 MPa, 85 % of the force returned on release (hysteresis).
-- **Latch**: an equality constraint that holds the stroke at 0 until it is switched off.
+- **Latch**: real parts (`LATCH` in `build_model.py`). The carriage's 623 roller rests on the hook's jaw; the hook
+  is a hinge closed by a spring against its stop. `Sim.fire()` swings the SG90 horn (position servo, 0.18 N*m,
+  0.1 s/60 deg) into the pin on the hook's tail; ~3 deg open, the band load opens it (carriage free ~20 ms after
+  the command). It returns to rest after 0.3 s. Rewind = winch 3 mm past the catch (the roller pushes the hook
+  aside, it snaps back), then slack: the carriage drops onto the hook. `Sim.latched()` says whether it is caught.
 - **Legs**: crank / coupler / rocker per side closed with a connect constraint, built at the CAD crank
   angles with the real link meshes. A rounded tip (r = 4 mm) at the coupler foot touches the floor.
   Hexapod: per side a crank, the middle leg + its rocker and the front/rear legs + their links (three connect

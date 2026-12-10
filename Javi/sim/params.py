@@ -37,6 +37,7 @@ MASS = dict(
     motor=95.0,             # JGA25-370 + encoder                                       # MEASURE
     pulley=5.0,             # 625ZZ
     latch=19.0,             # SG90 + printed hook/bracket, under the bridge
+    latch_roller=4.0,       # 623ZZ + M3x40, nyloc, washers on the carriage (moves with it)
     launcher_screws=15.0,
     lm8suu=10.0,            # each
     strut=3.1,              # each: carbon 4 mm x 167

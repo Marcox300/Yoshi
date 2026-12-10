@@ -183,17 +183,19 @@ def mission(start_front_mm=200.0, fire_gap=None, lock=True, mismatch=0.05, video
                 events.append(("landed, rewinding", d.time, None))
         elif state == "rewind":
             w.park()
-            q_target = max(0.0, q_target - winch_v * dt)
+            q_target = max(-3.0, q_target - winch_v * dt)     # 3 mm past the catch: the hook snaps under the roller
+        elif state == "slack":
+            w.park()
         # winch force: overrides the bands while rewinding (cord pulls the carriage up)
         s.apply_bands()
         if state == "rewind":
-            q = d.qpos[q_s] * 1000
-            f_w = -band_force(q, c) - 400.0 * (q - q_target) - 2.0 * d.qvel[v_s] * 1000
-            d.qfrc_applied[v_s] += max(f_w, -250.0) if f_w < 0 else 0.0
-            if q < 0.5 and q_target <= 0:
-                d.eq_active[s.latch] = 1
-                state = "done"
-                events.append(("re-latched, done", d.time, None))
+            s.winch(q_target)
+            if q_target <= -3.0 and d.qpos[q_s] * 1000 < -2.5:
+                state, t_state = "slack", d.time               # let the cord out: the carriage drops onto the hook
+                events.append(("past the hook, slacking", d.time, None))
+        elif state == "slack" and d.time - t_state > 0.3 and s.latched():
+            state = "done"
+            events.append(("re-latched, done", d.time, None))
         mujoco.mj_step(m, d)
         if vid and step_i % vid.every == 0:
             vid.grab()
