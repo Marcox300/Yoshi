@@ -121,6 +121,60 @@ El ESP32 y el ordenador deben estar conectados a la misma red local.
 
 **Importante:** las credenciales Wi-Fi se guardan en `sdkconfig`. Este archivo no debe subirse al repositorio.
 
+###  Configurar micro-ROS mediante menuconfig
+
+Ejecutar:
+
+```bash
+idf.py menuconfig
+```
+
+En el menú principal aparecen diferentes apartados:
+
+```text
+Build type  --->
+Bootloader config  --->
+Security features  --->
+Application manager  --->
+Serial flasher config  --->
+Partition Table  --->
+micro-ROS example-app settings  --->
+micro-ROS Settings  --->
+Compiler options  --->
+Component config  --->
+```
+
+Entrar en:
+
+```text
+micro-ROS Settings  --->
+```
+
+Dentro de este apartado, configurar las siguientes opciones:
+
+- Middleware: `micro-ROS over eProsima Micro XRCE-DDS`.
+- Network interface: `WLAN interface`.
+- Wi-Fi SSID: nombre de la red Wi-Fi.
+- Wi-Fi Password: contraseña de la red.
+- Agent IP: dirección IP del ordenador donde se ejecuta Docker.
+- Agent Port: `8888`.
+
+Para obtener la dirección IP del ordenador que ejecuta el agente, abrir otra terminal y ejecutar:
+
+```bash
+hostname -I
+```
+
+**Importante:** utilizar la IP del ordenador que ejecuta el micro-ROS Agent, no necesariamente el ordenador donde se compila el ESP32.
+
+Por ejemplo, si el agente se ejecuta en el ordenador de un compañero, se debe introducir la IP local de ese compañero.
+
+No utilizar `127.0.0.1` ni la IP interna de Docker (`172.17.0.1`).
+
+El ESP32 y el ordenador del agente deben poder comunicarse a través de la misma red local.
+
+Una vez configurados los parámetros, guardar los cambios y salir de `menuconfig`.
+
 ## 6. Iniciar el micro-ROS Agent
 
 En una terminal, ejecutar el agente mediante Docker:
