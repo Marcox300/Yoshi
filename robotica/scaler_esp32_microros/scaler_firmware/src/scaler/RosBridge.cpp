@@ -1,5 +1,6 @@
 #include "scaler/RosBridge.hpp"
 #include <cmath>
+#include <initializer_list>
 #include <cstring>
 #include "esp_log.h"
 #include "esp_timer.h"

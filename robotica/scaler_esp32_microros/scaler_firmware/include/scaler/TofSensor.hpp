@@ -3,7 +3,9 @@
 #include "driver/gpio.h"
 #include "scaler/I2cBus.hpp"
 #include "scaler/Types.hpp"
+extern "C" {
 #include "vl53l0x.h"
+}
 
 namespace scaler {
 
