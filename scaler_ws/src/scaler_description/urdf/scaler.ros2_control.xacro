@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<!--
+  ros2_control system of the Scaler jumping hexapod robot.
+  Main firmware joints (published on /scaler/joint_states):
+    crank_l, crank_r, carriage, latch_servo
+  Plus the 12 planar 6-bar hexapod linkage joints (driven kinematically from crank_l/crank_r)
+  and hook_joint (spring-loaded latch hook).
+
+  Hardware modes:
+    mock   -> mock_components/GenericSystem (RViz standalone)
+    gazebo -> gz_ros2_control/GazeboSimSystem (Gazebo Harmonic physics & digital twin)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="scaler_pos_joint" params="joint initial:=0.0">
+    <joint name="${joint}">
+      <command_interface name="position"/>
+      <state_interface name="position">
+        <param name="initial_value">${initial}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="scaler_ros2_control" params="name hardware">
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <xacro:if value="${hardware == 'mock'}">
+          <plugin>mock_components/GenericSystem</plugin>
+          <param name="calculate_dynamics">true</param>
+        </xacro:if>
+        <xacro:if value="${hardware == 'gazebo'}">
+          <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+        </xacro:if>
+      </hardware>
+
+      <!-- Left hexapod side (driven by N20 crank_l) -->
+      <xacro:scaler_pos_joint joint="crank_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="mid_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="conn_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="rear_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="front_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="link_rear_l" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="link_front_l" initial="0.0"/>
+
+      <!-- Right hexapod side (driven by N20 crank_r) -->
+      <xacro:scaler_pos_joint joint="crank_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="mid_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="conn_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="rear_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="front_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="link_rear_r" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="link_front_r" initial="0.0"/>
+
+      <!-- Latch SG90 servo & hook -->
+      <xacro:scaler_pos_joint joint="latch_servo" initial="0.0"/>
+      <xacro:scaler_pos_joint joint="hook_joint" initial="0.0"/>
+
+      <!-- Jump carriage: effort-controlled in Gazebo for real ballistic latex-band jump physics
+           and PD tracking in digital-twin mirror mode; position-controlled in mock mode. -->
+      <joint name="carriage">
+        <xacro:if value="${hardware == 'gazebo'}">
+          <command_interface name="effort"/>
+        </xacro:if>
+        <xacro:if value="${hardware == 'mock'}">
+          <command_interface name="position"/>
+        </xacro:if>
+        <state_interface name="position">
+          <param name="initial_value">0.0</param>
+        </state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </ros2_control>
+  </xacro:macro>
+
+</robot>

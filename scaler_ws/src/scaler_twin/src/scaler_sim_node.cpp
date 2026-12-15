@@ -1,0 +1,898 @@
+// Gazebo Physics Simulation + Virtual ESP32 Firmware Node (mode:=sim).
+//
+// 1. Publishes the EXACT 7 micro-ROS topics of scaler_firmware (RosBridge.cpp):
+//      /scaler/imu/data        sensor_msgs/msg/Imu         (frame_id: imu_link, best_effort, 50 Hz)
+//      /scaler/range/left      sensor_msgs/msg/Range       (frame_id: tof_left_link, best_effort, 10 Hz)
+//      /scaler/range/right     sensor_msgs/msg/Range       (frame_id: tof_right_link, best_effort, 10 Hz)
+//      /scaler/joint_states    sensor_msgs/msg/JointState  (crank_l, crank_r, carriage, latch_servo, 12.5 Hz)
+//      /scaler/odom            nav_msgs/msg/Odometry       (odom -> base_link, 10 Hz) + TF
+//      /scaler/mission/state   std_msgs/msg/Int8           (0..12, 2 Hz + on change)
+//      /scaler/jump/state      std_msgs/msg/Int8           (0..6, 2 Hz + on change)
+//
+// 2. Drives the Gazebo ros2_control actuators:
+//      - mechanism_position_controller: 2 N20 cranks (100 rpm max, pi phase-locked) +
+//        12 analytical 6-bar hexapod linkage joints + latch_servo + hook_joint.
+//      - carriage_effort_controller: physical latch hold force when READY, neo-Hookean
+//        latex band thrust force (~100 N) when FIRING/AIRBORNE, and winch pull when LOADING.
+//
+// 3. Implements the exact autonomous stair-climbing mission of scaler_firmware (Mission.cpp)
+//    plus manual CLI (/scaler/sim/cmd) and Twist teleop (/cmd_vel).
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <sstream>
+#include <string>
+
+#include "geometry_msgs/msg/transform_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "nav_msgs/msg/odometry.hpp"
+#include "rclcpp/rclcpp.hpp"
+#include "sensor_msgs/msg/imu.hpp"
+#include "sensor_msgs/msg/joint_state.hpp"
+#include "sensor_msgs/msg/laser_scan.hpp"
+#include "sensor_msgs/msg/range.hpp"
+#include "std_msgs/msg/float64_multi_array.hpp"
+#include "std_msgs/msg/int8.hpp"
+#include "std_msgs/msg/string.hpp"
+#include "tf2_ros/transform_broadcaster.h"
+
+#include "scaler_twin/hexapod_kinematics.hpp"
+
+namespace scaler_twin
+{
+
+// Constants matching scaler_firmware/include/scaler/config.hpp & Javi/sim/params.py
+namespace cfg
+{
+constexpr double TOF_MAX_MM = 1200.0;
+constexpr double TOF_SEPARATION_MM = 80.0;
+constexpr double TOF_FRONT_OFFSET_MM = 5.4;
+constexpr double TOF_FILTER = 0.5;
+constexpr double OBSTACLE_MM = 250.0;
+constexpr double RISER_DETECT_MM = 350.0;
+constexpr double RISER_DIFF_MM = 60.0;
+constexpr double FIRE_GAP_MIN_MM = 180.0;
+constexpr double FIRE_GAP_MAX_MM = 210.0;
+constexpr double ALIGN_ANGLE_TOL_RAD = 0.05;
+constexpr int ALIGN_STABLE_CYCLES = 8;
+
+constexpr double N20_MAX_RAD_S = 100.0 * 2.0 * 3.141592653589793 / 60.0;  // 100 rpm = 10.472 rad/s
+constexpr double PHASE_RAD = 3.141592653589793;
+constexpr double PHASE_KP = 1.5;
+constexpr double PARK_CRANK_RAD = 0.0;
+constexpr double PARK_DUTY = 0.6;
+constexpr double PARK_TOL_RAD = 0.05;
+
+constexpr double CRUISE = 0.80;
+constexpr double SLOW = 0.45;
+constexpr double TURN = 0.60;
+constexpr double YAW_HOLD_KP = 0.8;
+constexpr double YAW_HOLD_MAX = 0.3;
+
+constexpr double SERVO_FIRE_RAD = 35.0 * 3.141592653589793 / 180.0;       // +35 deg
+constexpr double SERVO_SPEED_RAD_S = 10.5;                                // SG90: 0.1 s / 60 deg
+constexpr double FIRE_HOLD_S = 0.30;
+constexpr double WINCH_SPEED_M_S = 0.030;                                 // ~2.7 s full rewind
+constexpr double WINCH_SLACK_S = 0.40;
+constexpr double WINCH_SETTLE_S = 0.25;
+constexpr double CARRIAGE_STROKE_M = 0.081;
+constexpr double LAND_MAX_TILT_DEG = 35.0;
+}  // namespace cfg
+
+struct ObstacleInfo
+{
+  double dist_left{cfg::TOF_MAX_MM};
+  double dist_right{cfg::TOF_MAX_MM};
+  double min_dist{cfg::TOF_MAX_MM};
+  double gap_mm{cfg::TOF_MAX_MM};
+  double angle{0.0};
+  bool blocked{false};
+  bool looks_like_riser{false};
+};
+
+class ScalerSimNode : public rclcpp::Node
+{
+public:
+  ScalerSimNode()
+  : Node("scaler_sim_node")
+  {
+    auto_start_ = declare_parameter<bool>("auto_start_mission", false);
+    band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
+
+    // Internal Gazebo actuators
+    mech_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
+      "/mechanism_position_controller/commands", 10);
+    carriage_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
+      "/carriage_effort_controller/commands", 10);
+    tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
+
+    // Exact 7 micro-ROS topics of scaler_firmware (/scaler/*)
+    pub_imu_ = create_publisher<sensor_msgs::msg::Imu>(
+      "/scaler/imu/data", rclcpp::SensorDataQoS());
+    pub_range_l_ = create_publisher<sensor_msgs::msg::Range>(
+      "/scaler/range/left", rclcpp::SensorDataQoS());
+    pub_range_r_ = create_publisher<sensor_msgs::msg::Range>(
+      "/scaler/range/right", rclcpp::SensorDataQoS());
+    pub_joint_ = create_publisher<sensor_msgs::msg::JointState>("/scaler/joint_states", 10);
+    pub_odom_ = create_publisher<nav_msgs::msg::Odometry>("/scaler/odom", 10);
+    pub_mission_ = create_publisher<std_msgs::msg::Int8>("/scaler/mission/state", 10);
+    pub_jump_ = create_publisher<std_msgs::msg::Int8>("/scaler/jump/state", 10);
+
+    // Gazebo sensor subscriptions
+    gz_imu_sub_ = create_subscription<sensor_msgs::msg::Imu>(
+      "/scaler/gz/imu", rclcpp::SensorDataQoS(),
+      [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {on_gz_imu(*m);});
+
+    gz_tof_l_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
+      "/scaler/gz/tof_left_scan", rclcpp::SensorDataQoS(),
+      [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
+        tof_l_mm_ = scan_to_mm(*m);
+        tof_l_ok_ = true;
+      });
+
+    gz_tof_r_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
+      "/scaler/gz/tof_right_scan", rclcpp::SensorDataQoS(),
+      [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
+        tof_r_mm_ = scan_to_mm(*m);
+        tof_r_ok_ = true;
+      });
+
+    gz_odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
+      "/scaler/gz/odom_gt", 10,
+      [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {
+        latest_odom_ = *m;
+        odom_ok_ = true;
+      });
+
+    gz_joint_sub_ = create_subscription<sensor_msgs::msg::JointState>(
+      "/joint_states", 10,
+      [this](sensor_msgs::msg::JointState::ConstSharedPtr m) {
+        for (size_t i = 0; i < m->name.size(); ++i) {
+          if (m->name[i] == "carriage") {
+            if (i < m->position.size()) {carriage_pos_ = m->position[i];}
+            if (i < m->velocity.size()) {carriage_vel_ = m->velocity[i];}
+          } else if (!joints_ok_ && m->name[i] == "crank_l" && i < m->position.size()) {
+            crank_l_ = m->position[i];
+          } else if (!joints_ok_ && m->name[i] == "crank_r" && i < m->position.size()) {
+            crank_r_ = m->position[i];
+          }
+        }
+        joints_ok_ = true;
+      });
+
+    // CLI & teleop inputs
+    cmd_sub_ = create_subscription<std_msgs::msg::String>(
+      "/scaler/sim/cmd", 10,
+      [this](std_msgs::msg::String::ConstSharedPtr m) {on_cmd(m->data);});
+
+    cmd_vel_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+      "/cmd_vel", 10,
+      [this](geometry_msgs::msg::Twist::ConstSharedPtr m) {
+        manual_override_ = true;
+        const double v = std::clamp(m->linear.x / 0.10, -1.0, 1.0);
+        const double w = std::clamp(m->angular.z / 0.60, -1.0, 1.0);
+        if (std::fabs(v) < 1e-3 && std::fabs(w) < 1e-3) {
+          drive_stop();
+        } else {
+          hold_phase_ = true;
+          drive_vw(v, w);
+        }
+      });
+
+    // Start latched & ready on the floor (just as exported from jordan.FCStd)
+    jump_state_ = JumpState::READY;
+    mission_state_ = MissionState::INIT;
+
+    // 200 Hz control & physics loop (uses ROS / Gazebo sim clock when use_sim_time:=true)
+    last_time_ = now();
+    timer_ = create_timer(
+      std::chrono::milliseconds(5),
+      [this]() {step_loop();});
+
+    RCLCPP_INFO(
+      get_logger(),
+      "scaler_sim_node started: publishing /scaler/* telemetry & driving Gazebo physics");
+  }
+
+private:
+  static double scan_to_mm(const sensor_msgs::msg::LaserScan & scan)
+  {
+    double best = std::numeric_limits<double>::infinity();
+    for (float r : scan.ranges) {
+      if (std::isfinite(r) && r >= scan.range_min && r <= 1.20f) {
+        best = std::min(best, static_cast<double>(r));
+      }
+    }
+    return std::isfinite(best) ? best * 1000.0 : -1.0;
+  }
+
+  void on_gz_imu(const sensor_msgs::msg::Imu & m)
+  {
+    latest_imu_ = m;
+    latest_imu_.header.frame_id = "imu_link";
+    for (int i : {0, 4, 8}) {
+      latest_imu_.orientation_covariance[i] = 0.02;
+      latest_imu_.angular_velocity_covariance[i] = 0.01;
+      latest_imu_.linear_acceleration_covariance[i] = 0.1;
+    }
+    const double qw = m.orientation.w, qx = m.orientation.x;
+    const double qy = m.orientation.y, qz = m.orientation.z;
+    roll_ = std::atan2(2.0 * (qw * qx + qy * qz), 1.0 - 2.0 * (qx * qx + qy * qy));
+    pitch_ = std::asin(std::clamp(2.0 * (qw * qy - qz * qx), -1.0, 1.0));
+    yaw_ = std::atan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy * qy + qz * qz));
+    const double cz = 1.0 - 2.0 * (qx * qx + qy * qy);
+    tilt_rad_ = std::acos(std::clamp(cz, -1.0, 1.0));
+
+    const double ax = m.linear_acceleration.x;
+    const double ay = m.linear_acceleration.y;
+    const double az = m.linear_acceleration.z;
+    const double a_g = std::sqrt(ax * ax + ay * ay + az * az) / 9.80665;
+    if (a_g > 2.2) {
+      impact_latched_ = true;
+    }
+    imu_ok_ = true;
+  }
+
+  void on_cmd(const std::string & line)
+  {
+    std::istringstream in(line);
+    std::string cmd;
+    if (!(in >> cmd)) {
+      return;
+    }
+    if (cmd == "button" || cmd == "start") {
+      manual_override_ = false;
+      press_req_ = true;
+      RCLCPP_INFO(get_logger(), "Virtual GPIO23 button pressed");
+    } else if (cmd == "stop") {
+      manual_override_ = true;
+      drive_stop();
+      RCLCPP_INFO(get_logger(), "Manual STOP");
+    } else if (cmd == "park") {
+      manual_override_ = true;
+      drive_park();
+      RCLCPP_INFO(get_logger(), "Manual PARK legs");
+    } else if (cmd == "load") {
+      request_load();
+      RCLCPP_INFO(get_logger(), "Manual LOAD winch");
+    } else if (cmd == "fire") {
+      request_fire();
+      RCLCPP_INFO(get_logger(), "Manual FIRE jump!");
+    } else if (cmd == "walk") {
+      double v = 0.0, w = 0.0;
+      if (in >> v >> w) {
+        manual_override_ = true;
+        hold_phase_ = true;
+        drive_vw(std::clamp(v, -1.0, 1.0), std::clamp(w, -1.0, 1.0));
+        RCLCPP_INFO(get_logger(), "Manual WALK v=%.2f w=%.2f", v, w);
+      }
+    }
+  }
+
+  // ---------------- DriveTrain (matching scaler_firmware/src/scaler/DriveTrain.cpp) ----------------
+  enum class DriveMode { STOP, TANK, PARK };
+
+  void drive_stop()
+  {
+    drive_mode_ = DriveMode::STOP;
+    cmd_l_ = cmd_r_ = 0.0;
+  }
+
+  void drive_vw(double v, double w)
+  {
+    double l = v - w;
+    double r = v + w;
+    const double m = std::max(std::fabs(l), std::fabs(r));
+    if (m > 1.0) {
+      l /= m;
+      r /= m;
+    }
+    drive_mode_ = DriveMode::TANK;
+    cmd_l_ = std::clamp(l, -1.0, 1.0);
+    cmd_r_ = std::clamp(r, -1.0, 1.0);
+  }
+
+  void drive_park()
+  {
+    if (drive_mode_ != DriveMode::PARK) {
+      legs_parked_ = false;
+      park_stable_ticks_ = 0;
+    }
+    drive_mode_ = DriveMode::PARK;
+  }
+
+  static double park_duty(double q)
+  {
+    const double e = wrap_pi(cfg::PARK_CRANK_RAD - q);
+    if (std::fabs(e) < 0.25) {
+      return std::clamp(e / 0.10, -1.0, 1.0) * cfg::PARK_DUTY;
+    }
+    return cfg::PARK_DUTY;
+  }
+
+  void update_drivetrain(double dt)
+  {
+    double duty_l = 0.0;
+    double duty_r = 0.0;
+
+    switch (drive_mode_) {
+      case DriveMode::STOP:
+        duty_l = duty_r = 0.0;
+        break;
+      case DriveMode::TANK: {
+          duty_l = cmd_l_;
+          duty_r = cmd_r_;
+          if (hold_phase_ && std::fabs(duty_l - duty_r) < 1e-4 && std::fabs(duty_l) > 1e-4) {
+            const double e = wrap_pi(crank_l_ - crank_r_ + cfg::PHASE_RAD) *
+              (duty_l > 0.0 ? 1.0 : -1.0);
+            const double k = std::clamp(cfg::PHASE_KP * e, -0.6, 0.6);
+            duty_l *= 1.0 - std::max(k, 0.0);
+            duty_r *= 1.0 + std::min(k, 0.0);
+          }
+          break;
+        }
+      case DriveMode::PARK: {
+          duty_l = park_duty(crank_l_);
+          duty_r = park_duty(crank_r_);
+          const bool ok =
+            std::fabs(wrap_pi(cfg::PARK_CRANK_RAD - crank_l_)) < cfg::PARK_TOL_RAD &&
+            std::fabs(wrap_pi(cfg::PARK_CRANK_RAD - crank_r_)) < cfg::PARK_TOL_RAD;
+          park_stable_ticks_ = ok ? park_stable_ticks_ + 1 : 0;
+          legs_parked_ = park_stable_ticks_ >= 40;  // 0.20 s at 200 Hz
+          break;
+        }
+    }
+
+    crank_l_ += duty_l * cfg::N20_MAX_RAD_S * dt;
+    crank_r_ += duty_r * cfg::N20_MAX_RAD_S * dt;
+  }
+
+  // ---------------- JumpMechanism + Latex Band Physics ----------------
+  void set_jump_state(JumpState s)
+  {
+    if (jump_state_ != s) {
+      RCLCPP_INFO(
+        get_logger(), "JumpState: %s -> %s",
+        jump_state_name(static_cast<int8_t>(jump_state_)),
+        jump_state_name(static_cast<int8_t>(s)));
+      jump_state_ = s;
+      jump_t_ = 0.0;
+      publish_states_now();
+    }
+  }
+
+  void request_load()
+  {
+    if (jump_state_ == JumpState::UNKNOWN || jump_state_ == JumpState::AIRBORNE ||
+      jump_state_ == JumpState::FAULT || carriage_pos_ > 0.005)
+    {
+      winch_target_m_ = std::clamp(carriage_pos_, 0.0, cfg::CARRIAGE_STROKE_M);
+      servo_target_ = 0.0;
+      set_jump_state(JumpState::LOADING);
+    }
+  }
+
+  void request_fire()
+  {
+    if (jump_state_ == JumpState::READY) {
+      servo_target_ = cfg::SERVO_FIRE_RAD;
+      set_jump_state(JumpState::FIRING);
+    }
+  }
+
+  double update_jump_and_effort(double dt)
+  {
+    jump_t_ += dt;
+
+    // Ramp SG90 servo at realistic speed
+    const double dmax = cfg::SERVO_SPEED_RAD_S * dt;
+    servo_pos_ += std::clamp(servo_target_ - servo_pos_, -dmax, dmax);
+
+    double effort_n = 0.0;
+
+    switch (jump_state_) {
+      case JumpState::READY: {
+          hook_pos_ = 0.0;
+          // Constant upward hold against the URDF lower=0.0 hard stop (zero discrete oscillation)
+          effort_n = -15.0;
+          break;
+        }
+      case JumpState::FIRING: {
+          // Once SG90 horn swings > ~4 deg (0.07 rad), hook opens and bands shoot carriage down!
+          if (servo_pos_ < 0.07) {
+            hook_pos_ = servo_pos_;
+            effort_n = -15.0;
+          } else {
+            hook_pos_ = 0.38;
+            effort_n = band_scale_ * latex_band_force_n(carriage_pos_, true);
+          }
+          if (jump_t_ >= cfg::FIRE_HOLD_S) {
+            servo_target_ = 0.0;
+            set_jump_state(JumpState::AIRBORNE);
+          }
+          break;
+        }
+      case JumpState::AIRBORNE:
+      case JumpState::UNKNOWN: {
+          hook_pos_ = (carriage_pos_ < 0.003) ? 0.0 : 0.15;
+          effort_n = (jump_state_ == JumpState::AIRBORNE) ?
+            band_scale_ * latex_band_force_n(carriage_pos_, true) : 0.0;
+          break;
+        }
+      case JumpState::LOADING: {
+          servo_target_ = 0.0;
+          hook_pos_ = (carriage_pos_ > 0.001 && carriage_pos_ < 0.010) ? 0.22 : 0.0;
+          // Winch pulls 76 g carriage smoothly back up to the latch stop (q = 0.0 m)
+          effort_n = -12.0 - 10.0 * carriage_vel_;
+          if (carriage_pos_ <= 0.0015 && jump_t_ > 0.4) {
+            set_jump_state(JumpState::SLACKING);
+          } else if (jump_t_ > 12.0) {
+            set_jump_state(JumpState::FAULT);
+          }
+          break;
+        }
+      case JumpState::SLACKING: {
+          hook_pos_ = 0.0;
+          effort_n = -15.0;
+          if (jump_t_ >= cfg::WINCH_SLACK_S + cfg::WINCH_SETTLE_S) {
+            set_jump_state(JumpState::READY);
+          }
+          break;
+        }
+      case JumpState::FAULT: {
+          hook_pos_ = 0.0;
+          effort_n = 0.0;
+          break;
+        }
+    }
+
+    return std::clamp(effort_n, -250.0, 250.0);
+  }
+
+  // ---------------- ObstacleDetector & Mission (matching Mission.cpp) ----------------
+  ObstacleInfo evaluate_obstacles()
+  {
+    const double rl = (tof_l_mm_ < 0.0) ? cfg::TOF_MAX_MM : std::min(tof_l_mm_, cfg::TOF_MAX_MM);
+    const double rr = (tof_r_mm_ < 0.0) ? cfg::TOF_MAX_MM : std::min(tof_r_mm_, cfg::TOF_MAX_MM);
+    if (!tof_filter_init_) {
+      fl_mm_ = rl;
+      fr_mm_ = rr;
+      tof_filter_init_ = true;
+    }
+    fl_mm_ += cfg::TOF_FILTER * (rl - fl_mm_);
+    fr_mm_ += cfg::TOF_FILTER * (rr - fr_mm_);
+
+    ObstacleInfo o;
+    o.dist_left = fl_mm_;
+    o.dist_right = fr_mm_;
+    o.min_dist = std::min(fl_mm_, fr_mm_);
+    o.gap_mm = 0.5 * (fl_mm_ + fr_mm_) - cfg::TOF_FRONT_OFFSET_MM;
+    o.angle = std::atan2(fl_mm_ - fr_mm_, cfg::TOF_SEPARATION_MM);
+    o.blocked = (fl_mm_ < cfg::OBSTACLE_MM) || (fr_mm_ < cfg::OBSTACLE_MM);
+    o.looks_like_riser =
+      (fl_mm_ < cfg::RISER_DETECT_MM) &&
+      (fr_mm_ < cfg::RISER_DETECT_MM) &&
+      (std::fabs(fl_mm_ - fr_mm_) < cfg::RISER_DIFF_MM);
+    return o;
+  }
+
+  void set_mission_state(MissionState s)
+  {
+    if (mission_state_ != s) {
+      RCLCPP_INFO(
+        get_logger(), "MissionState: %s -> %s",
+        mission_state_name(static_cast<int8_t>(mission_state_)),
+        mission_state_name(static_cast<int8_t>(s)));
+      mission_state_ = s;
+      mission_t_ = 0.0;
+      mission_entry_ = true;
+      publish_states_now();
+    }
+  }
+
+  void update_mission(double dt)
+  {
+    if (press_req_) {
+      press_req_ = false;
+      if (mission_state_ == MissionState::IDLE) {
+        set_mission_state(MissionState::APPROACH);
+      } else if (mission_state_ == MissionState::DONE || mission_state_ == MissionState::ERROR) {
+        set_mission_state(MissionState::INIT);
+      } else if (mission_state_ != MissionState::INIT) {
+        set_mission_state(MissionState::ERROR);
+      }
+    }
+
+    if (manual_override_) {
+      return;
+    }
+
+    const ObstacleInfo ob = evaluate_obstacles();
+    const bool e = mission_entry_;
+    mission_entry_ = false;
+    mission_t_ += dt;
+
+    if (mission_state_ != MissionState::ERROR && jump_state_ == JumpState::FAULT) {
+      set_mission_state(MissionState::ERROR);
+      return;
+    }
+
+    switch (mission_state_) {
+      case MissionState::INIT:
+        if (e) {
+          drive_stop();
+        }
+        if (controllers_ready() && imu_ok_ && (tof_l_ok_ || tof_r_ok_)) {
+          if (jump_state_ != JumpState::READY) {
+            request_load();
+          } else {
+            set_mission_state(auto_start_ ? MissionState::APPROACH : MissionState::IDLE);
+          }
+        }
+        break;
+
+      case MissionState::IDLE:
+        drive_stop();
+        break;
+
+      case MissionState::APPROACH: {
+          if (e) {
+            heading_ref_ = yaw_;
+            hold_phase_ = true;
+          }
+          if (ob.looks_like_riser) {
+            set_mission_state(MissionState::ALIGN);
+            break;
+          }
+          if (ob.blocked) {
+            set_mission_state(MissionState::AVOID);
+            break;
+          }
+          const double w = std::clamp(
+            cfg::YAW_HOLD_KP * wrap_pi(heading_ref_ - yaw_),
+            -cfg::YAW_HOLD_MAX, cfg::YAW_HOLD_MAX);
+          drive_vw(cfg::CRUISE, w);
+          if (mission_t_ > 90.0) {
+            set_mission_state(MissionState::ERROR);
+          }
+          break;
+        }
+
+      case MissionState::AVOID:
+        if (e) {
+          turn_dir_ = (ob.dist_left < ob.dist_right) ? -1.0 : 1.0;
+          avoid_phase_ = 0;
+          clear_cnt_ = 0;
+          avoid_t2_ = 0.0;
+        }
+        if (avoid_phase_ == 0) {
+          drive_vw(0.0, turn_dir_ * cfg::TURN);
+          clear_cnt_ = ob.blocked ? 0 : clear_cnt_ + 1;
+          if (mission_t_ > 0.5 && clear_cnt_ >= 30) {
+            avoid_phase_ = 1;
+            avoid_t2_ = 0.0;
+          }
+          if (mission_t_ > 6.0) {
+            set_mission_state(MissionState::ERROR);
+          }
+        } else {
+          avoid_t2_ += dt;
+          if (ob.blocked) {
+            avoid_phase_ = 0;
+            clear_cnt_ = 0;
+            mission_t_ = 0.0;
+          } else {
+            drive_vw(cfg::CRUISE, 0.0);
+          }
+          if (avoid_t2_ > 1.5) {
+            set_mission_state(MissionState::APPROACH);
+          }
+        }
+        break;
+
+      case MissionState::ALIGN:
+        if (e) {
+          hold_phase_ = true;
+          align_stable_ = 0;
+          align_lost_ = 0;
+        }
+        if (ob.min_dist >= cfg::RISER_DETECT_MM) {
+          if (++align_lost_ >= 200) {
+            set_mission_state(MissionState::APPROACH);
+            break;
+          }
+        } else {
+          align_lost_ = 0;
+        }
+        if (std::fabs(ob.angle) > cfg::ALIGN_ANGLE_TOL_RAD) {
+          const double w = std::clamp(3.0 * std::fabs(ob.angle), 0.3, 0.5);
+          drive_vw(0.0, ob.angle > 0.0 ? -w : w);
+          align_stable_ = 0;
+        } else if (ob.gap_mm > cfg::FIRE_GAP_MAX_MM) {
+          drive_vw(cfg::SLOW, 0.0);
+          align_stable_ = 0;
+        } else if (ob.gap_mm < cfg::FIRE_GAP_MIN_MM) {
+          drive_vw(-cfg::SLOW, 0.0);
+          align_stable_ = 0;
+        } else {
+          drive_stop();
+          if (++align_stable_ >= cfg::ALIGN_STABLE_CYCLES * 10) {
+            set_mission_state(MissionState::PARK);
+          }
+        }
+        if (mission_t_ > 25.0) {
+          set_mission_state(MissionState::ERROR);
+        }
+        break;
+
+      case MissionState::PARK:
+        if (e) {
+          drive_park();
+        }
+        if (legs_parked_) {
+          set_mission_state(MissionState::ARM);
+        } else if (mission_t_ > 10.0) {
+          set_mission_state(MissionState::ERROR);
+        }
+        break;
+
+      case MissionState::ARM:
+        if (e && jump_state_ != JumpState::READY) {
+          request_load();
+        }
+        if (jump_state_ == JumpState::READY) {
+          set_mission_state(MissionState::FIRE);
+        } else if (mission_t_ > 25.0) {
+          set_mission_state(MissionState::ERROR);
+        }
+        break;
+
+      case MissionState::FIRE:
+        request_fire();
+        set_mission_state(MissionState::FLIGHT);
+        break;
+
+      case MissionState::FLIGHT:
+        if (e) {
+          impact_cleared_ = false;
+        }
+        if (!impact_cleared_ && mission_t_ > 0.45) {
+          impact_latched_ = false;
+          impact_cleared_ = true;
+        }
+        if ((impact_cleared_ && impact_latched_) || mission_t_ > 2.0) {
+          set_mission_state(MissionState::LAND_CHECK);
+        }
+        break;
+
+      case MissionState::LAND_CHECK:
+        if (e && jump_state_ == JumpState::AIRBORNE) {
+          set_jump_state(JumpState::UNKNOWN);
+        }
+        if (mission_t_ > 1.0) {
+          const double tilt_deg = tilt_rad_ * 57.29578;
+          RCLCPP_INFO(
+            get_logger(), "Landed at z=%.3f m, tilt=%.1f deg",
+            latest_odom_.pose.pose.position.z, tilt_deg);
+          set_mission_state(
+            tilt_deg > cfg::LAND_MAX_TILT_DEG ? MissionState::ERROR : MissionState::REWIND);
+        }
+        break;
+
+      case MissionState::REWIND:
+        if (e) {
+          request_load();
+        }
+        if (jump_state_ == JumpState::READY) {
+          set_mission_state(MissionState::DONE);
+        } else if (mission_t_ > 25.0) {
+          set_mission_state(MissionState::ERROR);
+        }
+        break;
+
+      case MissionState::DONE:
+        drive_stop();
+        break;
+
+      case MissionState::ERROR:
+        if (e) {
+          drive_stop();
+        }
+        break;
+    }
+  }
+
+  void publish_states_now()
+  {
+    std_msgs::msg::Int8 m, j;
+    m.data = static_cast<int8_t>(mission_state_);
+    j.data = static_cast<int8_t>(jump_state_);
+    pub_mission_->publish(m);
+    pub_jump_->publish(j);
+  }
+
+  sensor_msgs::msg::Range make_range_msg(const std::string & frame_id, double mm, rclcpp::Time t)
+  {
+    sensor_msgs::msg::Range r;
+    r.header.stamp = t;
+    r.header.frame_id = frame_id;
+    r.radiation_type = sensor_msgs::msg::Range::INFRARED;
+    r.field_of_view = 0.44f;
+    r.min_range = 0.03f;
+    r.max_range = static_cast<float>(cfg::TOF_MAX_MM / 1000.0);
+    r.range = (mm < 0.0 || mm > cfg::TOF_MAX_MM) ?
+      std::numeric_limits<float>::infinity() : static_cast<float>(mm / 1000.0);
+    return r;
+  }
+
+  bool controllers_ready() const
+  {
+    return joints_ok_ &&
+           mech_pub_->get_subscription_count() > 0 &&
+           carriage_pub_->get_subscription_count() > 0;
+  }
+
+  void step_loop()
+  {
+    const rclcpp::Time t_now = now();
+    double dt = (t_now - last_time_).seconds();
+    last_time_ = t_now;
+    if (dt <= 0.0 || dt > 0.1) {
+      dt = 0.005;
+    }
+
+    if (controllers_ready()) {
+      update_mission(dt);
+      update_drivetrain(dt);
+    }
+    const double carriage_effort = update_jump_and_effort(dt);
+
+    // 1. Send 16 joint positions to mechanism_position_controller
+    const HexapodAngles hl = solve_hexapod_side(crank_l_);
+    const HexapodAngles hr = solve_hexapod_side(crank_r_);
+    std_msgs::msg::Float64MultiArray pos_cmd;
+    pos_cmd.data = {
+      hl.crank, hl.mid, hl.conn, hl.rear, hl.front, hl.link_rear, hl.link_front,
+      hr.crank, hr.mid, hr.conn, hr.rear, hr.front, hr.link_rear, hr.link_front,
+      servo_pos_, hook_pos_
+    };
+    mech_pub_->publish(pos_cmd);
+
+    // 2. Send jump band / latch / winch effort to carriage_effort_controller
+    std_msgs::msg::Float64MultiArray eff_cmd;
+    eff_cmd.data = {carriage_effort};
+    carriage_pub_->publish(eff_cmd);
+
+    // 3. Publish /scaler/* telemetry at firmware frequencies (200 Hz base tick)
+    tick_++;
+
+    // odom -> base_link TF at 50 Hz
+    if (odom_ok_ && tick_ % 4 == 0) {
+      geometry_msgs::msg::TransformStamped tf;
+      tf.header.stamp = t_now;
+      tf.header.frame_id = "odom";
+      tf.child_frame_id = "base_link";
+      tf.transform.translation.x = latest_odom_.pose.pose.position.x;
+      tf.transform.translation.y = latest_odom_.pose.pose.position.y;
+      tf.transform.translation.z = latest_odom_.pose.pose.position.z;
+      tf.transform.rotation = latest_odom_.pose.pose.orientation;
+      tf_broadcaster_->sendTransform(tf);
+    }
+
+    // IMU: 50 Hz
+    if (imu_ok_ && tick_ % 4 == 0) {
+      latest_imu_.header.stamp = t_now;
+      pub_imu_->publish(latest_imu_);
+    }
+
+    // /scaler/joint_states (exact 4 firmware joints): ~12.5 Hz
+    if (tick_ % 16 == 0) {
+      sensor_msgs::msg::JointState js;
+      js.header.stamp = t_now;
+      js.name = {"crank_l", "crank_r", "carriage", "latch_servo"};
+      js.position = {crank_l_, crank_r_, carriage_pos_, servo_pos_};
+      pub_joint_->publish(js);
+    }
+
+    // /scaler/odom & /scaler/range/{left,right}: 10 Hz
+    if (tick_ % 20 == 0) {
+      if (odom_ok_) {
+        nav_msgs::msg::Odometry od = latest_odom_;
+        od.header.stamp = t_now;
+        od.header.frame_id = "odom";
+        od.child_frame_id = "base_link";
+        pub_odom_->publish(od);
+      }
+      pub_range_l_->publish(make_range_msg("tof_left_link", tof_l_mm_, t_now));
+      pub_range_r_->publish(make_range_msg("tof_right_link", tof_r_mm_, t_now));
+    }
+
+    // /scaler/mission/state & /scaler/jump/state: 2 Hz
+    if (tick_ % 100 == 0) {
+      publish_states_now();
+    }
+  }
+
+  bool auto_start_{false};
+  bool manual_override_{false};
+  bool press_req_{false};
+  double band_scale_{1.0};
+
+  // Sensor state
+  bool joints_ok_{false};
+  bool imu_ok_{false}, tof_l_ok_{false}, tof_r_ok_{false}, odom_ok_{false};
+  sensor_msgs::msg::Imu latest_imu_;
+  nav_msgs::msg::Odometry latest_odom_;
+  double tof_l_mm_{-1.0}, tof_r_mm_{-1.0};
+  double roll_{0.0}, pitch_{0.0}, yaw_{0.0}, tilt_rad_{0.0};
+  bool impact_latched_{false};
+
+  //Obstacle filter
+  bool tof_filter_init_{false};
+  double fl_mm_{cfg::TOF_MAX_MM}, fr_mm_{cfg::TOF_MAX_MM};
+
+  // DriveTrain state
+  DriveMode drive_mode_{DriveMode::STOP};
+  bool hold_phase_{true};
+  bool legs_parked_{true};
+  int park_stable_ticks_{0};
+  double cmd_l_{0.0}, cmd_r_{0.0};
+  double crank_l_{0.0}, crank_r_{0.0};
+
+  // JumpMechanism state
+  JumpState jump_state_{JumpState::READY};
+  double jump_t_{0.0};
+  double carriage_pos_{0.0}, carriage_vel_{0.0};
+  double winch_target_m_{0.0};
+  double servo_pos_{0.0}, servo_target_{0.0};
+  double hook_pos_{0.0};
+
+  // Mission state
+  MissionState mission_state_{MissionState::INIT};
+  bool mission_entry_{true};
+  double mission_t_{0.0};
+  double heading_ref_{0.0};
+  double turn_dir_{1.0};
+  int avoid_phase_{0};
+  int clear_cnt_{0};
+  double avoid_t2_{0.0};
+  int align_stable_{0};
+  int align_lost_{0};
+  bool impact_cleared_{false};
+
+  uint64_t tick_{0};
+  rclcpp::Time last_time_;
+
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr mech_pub_;
+  rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr carriage_pub_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
+
+  rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr pub_imu_;
+  rclcpp::Publisher<sensor_msgs::msg::Range>::SharedPtr pub_range_l_;
+  rclcpp::Publisher<sensor_msgs::msg::Range>::SharedPtr pub_range_r_;
+  rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr pub_joint_;
+  rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pub_odom_;
+  rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr pub_mission_;
+  rclcpp::Publisher<std_msgs::msg::Int8>::SharedPtr pub_jump_;
+
+  rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr gz_imu_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr gz_tof_l_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr gz_tof_r_sub_;
+  rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr gz_odom_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr gz_joint_sub_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr cmd_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
+}  // namespace scaler_twin
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<scaler_twin::ScalerSimNode>());
+  rclcpp::shutdown();
+  return 0;
+}

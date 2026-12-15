@@ -1,0 +1,97 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 30
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+      Visual Enabled: true
+      Collision Enabled: false
+      Value: true
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: true
+      Marker Scale: 0.08
+      Show Names: false
+      Frames:
+        All Enabled: false
+        base_link:
+          Value: true
+        odom:
+          Value: true
+        imu_link:
+          Value: true
+        tof_left_link:
+          Value: true
+        tof_right_link:
+          Value: true
+      Value: true
+    - Class: rviz_default_plugins/Range
+      Name: ToF Left (/scaler/range/left)
+      Enabled: true
+      Topic:
+        Value: /scaler/range/left
+        Reliability Policy: Best Effort
+      Color: 0; 220; 120
+      Alpha: 0.35
+      Value: true
+    - Class: rviz_default_plugins/Range
+      Name: ToF Right (/scaler/range/right)
+      Enabled: true
+      Topic:
+        Value: /scaler/range/right
+        Reliability Policy: Best Effort
+      Color: 0; 180; 255
+      Alpha: 0.35
+      Value: true
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometry (/scaler/odom)
+      Enabled: true
+      Topic:
+        Value: /scaler/odom
+      Keep: 50
+      Position Tolerance: 0.01
+      Angle Tolerance: 0.05
+      Shape:
+        Value: Arrow
+        Shaft Length: 0.05
+        Shaft Radius: 0.005
+        Head Length: 0.02
+        Head Radius: 0.01
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: odom
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 0.65
+      Focal Point:
+        X: 0.05
+        Y: 0.0
+        Z: 0.10
+      Pitch: 0.38
+      Yaw: 0.72
+      Name: Current View
+      Target Frame: base_link
+      Value: Orbit (rviz)
+    Saved: ~

@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Material palette matching jordan.FCStd / Javi/sim -->
+  <material name="pla_blue">
+    <color rgba="0.34 0.52 0.72 1.0"/>
+  </material>
+  <material name="pla_orange">
+    <color rgba="0.85 0.55 0.25 1.0"/>
+  </material>
+  <material name="wedge_grey">
+    <color rgba="0.55 0.55 0.60 1.0"/>
+  </material>
+  <material name="steel">
+    <color rgba="0.75 0.77 0.80 1.0"/>
+  </material>
+  <material name="rubber">
+    <color rgba="0.12 0.12 0.12 1.0"/>
+  </material>
+  <material name="pcb_green">
+    <color rgba="0.15 0.45 0.25 1.0"/>
+  </material>
+  <material name="battery_yellow">
+    <color rgba="0.85 0.75 0.20 1.0"/>
+  </material>
+  <material name="servo_blue">
+    <color rgba="0.20 0.25 0.70 1.0"/>
+  </material>
+  <material name="horn_white">
+    <color rgba="0.95 0.95 0.95 1.0"/>
+  </material>
+  <material name="crank_orange">
+    <color rgba="0.85 0.38 0.17 1.0"/>
+  </material>
+  <material name="leg_gold">
+    <color rgba="0.91 0.69 0.29 1.0"/>
+  </material>
+  <material name="rocker_green">
+    <color rgba="0.35 0.64 0.43 1.0"/>
+  </material>
+  <material name="link_purple">
+    <color rgba="0.55 0.35 0.60 1.0"/>
+  </material>
+</robot>

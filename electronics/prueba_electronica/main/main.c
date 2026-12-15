@@ -12,17 +12,17 @@
 #include "driver/uart.h"
 #include "esp_log.h"
 
-static const char *TAG = "prueba_jga25";
+static const char *TAG = "prueba_n20";
 
-// Pinout coincidente con electronics/README.md (TB6612FNG_2 - Canal A, o A+B en paralelo)
-#define PIN_MOTOR_PWM       GPIO_NUM_5    // D5  -> PWMA (y PWMB si puenteas A+B)
-#define PIN_MOTOR_IN1       GPIO_NUM_18   // D18 -> AIN1 (y BIN1 si puenteas A+B)
-#define PIN_MOTOR_IN2       GPIO_NUM_19   // D19 -> AIN2 (y BIN2 si puenteas A+B)
+// Pinout coincidente con electronics/README.md (TB6612FNG_1 - Canal A: Motor N20_1)
+#define PIN_MOTOR_PWM       GPIO_NUM_25   // D25 -> PWMA
+#define PIN_MOTOR_IN1       GPIO_NUM_26   // D26 -> AIN1
+#define PIN_MOTOR_IN2       GPIO_NUM_27   // D27 -> AIN2
 
-// Encoder del JGA25-370 (coincidente con Montaje.kicad_pcb: J14 pads 2 y 3)
+// Encoder del N20_1 (coincidente con Montaje.kicad_pcb y Fritzing: D32 y D33)
 // Opcional para la prueba: si no conectas el encoder, el motor funciona igual (ticks = 0)
-#define PIN_ENC_A           GPIO_NUM_36   // VP -> C1 / A del encoder
-#define PIN_ENC_B           GPIO_NUM_39   // VN -> C2 / B del encoder
+#define PIN_ENC_A           GPIO_NUM_32   // D32 -> C1 / Fase A del encoder
+#define PIN_ENC_B           GPIO_NUM_33   // D33 -> C2 / Fase B del encoder
 
 // PWM de 20 kHz (silencioso, por encima del rango audible)
 #define MOTOR_LEDC_MODE     LEDC_LOW_SPEED_MODE
@@ -36,8 +36,13 @@ static const char *TAG = "prueba_jga25";
 #define PCNT_HIGH_LIMIT     10000
 #define PCNT_LOW_LIMIT      -10000
 
+// Arranque automatico del motor al encender (util para probar con bateria sin USB)
+#define MOTOR_START_PCT      30
+#define MOTOR_START_DELAY_MS 3000
+
 static pcnt_unit_handle_t pcnt_unit = NULL;
 static int current_speed_pct = 0;
+static volatile bool manual_cmd_received = false;
 
 static void encoder_init(void)
 {
@@ -166,7 +171,7 @@ static void motor_set_pwm_pct(int pct)
     ledc_set_duty(MOTOR_LEDC_MODE, MOTOR_LEDC_CHANNEL, duty);
     ledc_update_duty(MOTOR_LEDC_MODE, MOTOR_LEDC_CHANNEL);
 
-    ESP_LOGI(TAG, "Motor -> %+d%% (%s, duty=%lu/%u) | Encoder=%ld ticks",
+    ESP_LOGI(TAG, "Motor N20 -> %+d%% (%s, duty=%lu/%u) | Encoder=%ld ticks",
              pct, (pct > 0) ? "ADELANTE" : "ATRAS",
              (unsigned long)duty, MOTOR_MAX_DUTY,
              (long)encoder_get_ticks());
@@ -184,7 +189,7 @@ static void motor_brake(void)
 
 static void run_auto_test(void)
 {
-    ESP_LOGI(TAG, "=== Secuencia automatica de prueba ===");
+    ESP_LOGI(TAG, "=== Secuencia automatica de prueba N20 ===");
     int32_t t0 = encoder_get_ticks();
 
     motor_set_pwm_pct(40);
@@ -271,6 +276,8 @@ static void console_task(void *arg)
                 continue;
             }
 
+            manual_cmd_received = true;
+
             if (strcmp(p, "s") == 0 || strcmp(p, "stop") == 0) {
                 motor_set_pwm_pct(0);
             } else if (strcmp(p, "b") == 0 || strcmp(p, "brake") == 0) {
@@ -308,10 +315,10 @@ static void console_task(void *arg)
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "=== Prueba Motor JGA25-370 + TB6612FNG + Encoder (ESP-IDF + FreeRTOS) ===");
-    ESP_LOGI(TAG, "Driver TB6612FNG: PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d",
+    ESP_LOGI(TAG, "=== Prueba Motor N20 + TB6612FNG + Encoder (ESP-IDF + FreeRTOS) ===");
+    ESP_LOGI(TAG, "Driver TB6612FNG_1 (Canal A): PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d",
              PIN_MOTOR_PWM, PIN_MOTOR_IN1, PIN_MOTOR_IN2);
-    ESP_LOGI(TAG, "Encoder (opcional): A=GPIO%d (VP), B=GPIO%d (VN)",
+    ESP_LOGI(TAG, "Encoder (opcional): A=GPIO%d (D32), B=GPIO%d (D33)",
              PIN_ENC_A, PIN_ENC_B);
 
     motor_init();
@@ -320,4 +327,10 @@ void app_main(void)
 
     xTaskCreate(encoder_monitor_task, "enc_mon", 3072, NULL, 4, NULL);
     xTaskCreate(console_task, "motor_console", 4096, NULL, 5, NULL);
+
+    ESP_LOGI(TAG, "Arranque automatico al %d%% en %d ms", MOTOR_START_PCT, MOTOR_START_DELAY_MS);
+    vTaskDelay(pdMS_TO_TICKS(MOTOR_START_DELAY_MS));
+    if (!manual_cmd_received) {
+        motor_set_pwm_pct(MOTOR_START_PCT);
+    }
 }

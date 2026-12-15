@@ -1,0 +1,135 @@
+<?xml version="1.0"?>
+<!--
+  Gazebo Harmonic sensors and friction properties of Scaler.
+  Internal Gazebo topics are under /scaler/gz/* so they never collide with the real
+  ESP32 micro-ROS topics (/scaler/*) when running in Digital Twin mirror mode.
+  In simulation mode, scaler_sim_node converts these into the exact firmware topics:
+    /scaler/imu/data, /scaler/range/left, /scaler/range/right, /scaler/odom
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="scaler_gazebo_sensors">
+
+    <!-- Ground-truth 3D pose/odometry of base_link in Gazebo -->
+    <gazebo>
+      <self_collide>false</self_collide>
+      <plugin filename="gz-sim-odometry-publisher-system"
+              name="gz::sim::systems::OdometryPublisher">
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>base_link</robot_base_frame>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <odom_topic>/scaler/gz/odom_gt</odom_topic>
+        <dimensions>3</dimensions>
+      </plugin>
+    </gazebo>
+
+    <!-- MPU-6050 IMU sensor (50 Hz, frame_id: imu_link, matching RosBridge.cpp) -->
+    <gazebo reference="imu_link">
+      <sensor name="mpu6050_imu" type="imu">
+        <always_on>true</always_on>
+        <update_rate>50</update_rate>
+        <gz_frame_id>imu_link</gz_frame_id>
+        <topic>/scaler/gz/imu</topic>
+      </sensor>
+    </gazebo>
+
+    <!-- Left VL53L0X ToF range sensor (frame_id: tof_left_link, FOV 0.44 rad, 0.03..1.20 m).
+         5 deg upward ray elevation within the 25 deg cone prevents false floor hits during gait pitch. -->
+    <gazebo reference="tof_left_link">
+      <sensor name="vl53l0x_left" type="gpu_lidar">
+        <pose>0 0 0 0 -0.087266 0</pose>
+        <always_on>true</always_on>
+        <update_rate>15</update_rate>
+        <visualize>true</visualize>
+        <gz_frame_id>tof_left_link</gz_frame_id>
+        <topic>/scaler/gz/tof_left_scan</topic>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>9</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.12</min_angle>
+              <max_angle>0.12</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0.0</min_angle>
+              <max_angle>0.0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.03</min>
+            <max>1.25</max>
+            <resolution>0.001</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </gazebo>
+
+    <!-- Right VL53L0X ToF range sensor (frame_id: tof_right_link, FOV 0.44 rad, 0.03..1.20 m) -->
+    <gazebo reference="tof_right_link">
+      <sensor name="vl53l0x_right" type="gpu_lidar">
+        <pose>0 0 0 0 -0.087266 0</pose>
+        <always_on>true</always_on>
+        <update_rate>15</update_rate>
+        <visualize>true</visualize>
+        <gz_frame_id>tof_right_link</gz_frame_id>
+        <topic>/scaler/gz/tof_right_scan</topic>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>9</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.12</min_angle>
+              <max_angle>0.12</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0.0</min_angle>
+              <max_angle>0.0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.03</min>
+            <max>1.25</max>
+            <resolution>0.001</resolution>
+          </range>
+        </lidar>
+      </sensor>
+    </gazebo>
+
+    <!-- Low-friction skids on chassis_link (MU["skid"] = 0.25 from Javi/sim/params.py) -->
+    <gazebo reference="chassis_link">
+      <mu1>0.25</mu1>
+      <mu2>0.25</mu2>
+    </gazebo>
+
+    <!-- High-grip rubber sole on jump foot (MU["rubber"] = 0.8..0.95) -->
+    <gazebo reference="carriage_link">
+      <mu1>0.90</mu1>
+      <mu2>0.90</mu2>
+    </gazebo>
+
+    <!-- High-grip silicone sleeves on the 6 hexapod feet -->
+    <xacro:macro name="foot_friction" params="side">
+      <gazebo reference="mid_${side}_link">
+        <mu1>0.90</mu1>
+        <mu2>0.90</mu2>
+      </gazebo>
+      <gazebo reference="rear_${side}_link">
+        <mu1>0.90</mu1>
+        <mu2>0.90</mu2>
+      </gazebo>
+      <gazebo reference="front_${side}_link">
+        <mu1>0.90</mu1>
+        <mu2>0.90</mu2>
+      </gazebo>
+    </xacro:macro>
+    <xacro:foot_friction side="l"/>
+    <xacro:foot_friction side="r"/>
+
+  </xacro:macro>
+
+</robot>
