@@ -11,7 +11,7 @@ Permite lanzar **por un lado la simulación** en Gazebo + RViz2 (`simulation.lau
 ## 1. Estructura de paquetes (`src/`)
 
 - [`scaler_description`](src/scaler_description/README.md): Modelo URDF/xacro (`robots/scaler.urdf.xacro`), las 42 mallas STL exportadas de `jordan.FCStd`, masas e inercias reales del CAD (`~1.00 kg`), sensores Gazebo (`imu_link`, `tof_left_link`, `tof_right_link`), configuración de controladores `ros2_control` y vista RViz2.
-- [`scaler_bringup`](src/scaler_bringup/README.md): Launch files de simulación y gemelo digital, configuración de `ros_gz_bridge` y mundos de Gazebo (`stairs.sdf`, `stairs_obstacle.sdf`, `empty.sdf`).
+- [`scaler_bringup`](src/scaler_bringup/README.md): Launch files de simulación y gemelo digital, configuración de `ros_gz_bridge` y mundos de Gazebo (`stairs.sdf`, `stairs_obstacle.sdf`, `stairs_tube.sdf`, `empty.sdf`).
 - [`scaler_twin`](src/scaler_twin/README.md): Nodos en C++ (`rclcpp`):
   - `scaler_sim_node`: física del salto (gomas de látex + cabrestante + servo SG90), cinemática analítica del hexápodo, misión autónoma del firmware y publicación de `/scaler/*`.
   - `scaler_twin_mirror`: nodo espejo para el robot real (solo se suscribe a `/scaler/*`).
@@ -64,6 +64,9 @@ ros2 launch scaler_bringup simulation.launch.py world:=empty
 
 # Mundo con obstáculo lateral frente al ToF izquierdo (prueba AVOID + ALIGN + Salto):
 ros2 launch scaler_bringup simulation.launch.py world:=stairs_obstacle
+
+# Mundo de escaleras con obstáculo cilíndrico (prueba de detección y evasión):
+ros2 launch scaler_bringup simulation.launch.py world:=stairs_tube
 
 # Sin interfaz gráfica de Gazebo (headless) o sin RViz2:
 ros2 launch scaler_bringup simulation.launch.py gui:=false rviz:=false
