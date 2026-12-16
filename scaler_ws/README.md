@@ -39,7 +39,7 @@ source install/setup.bash
 
 > **Importante:** En **cada terminal nueva** que abras para lanzar comandos, carga siempre el entorno primero:
 > ```bash
-> cd /home/luis/Desktop/uni/curso_4/cuatri_1/mecatronica/scaler/scaler_ws
+> cd scaler/scaler_ws
 > source /opt/ros/jazzy/setup.bash
 > source install/setup.bash
 > ```

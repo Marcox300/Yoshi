@@ -57,6 +57,17 @@ constexpr double FIRE_GAP_MIN_MM = 180.0;
 constexpr double FIRE_GAP_MAX_MM = 210.0;
 constexpr double ALIGN_ANGLE_TOL_RAD = 0.05;
 constexpr int ALIGN_STABLE_CYCLES = 8;
+constexpr double APPROACH_TIMEOUT_S = 90.0;
+constexpr double AVOID_MIN_TURN_S = 0.50;
+constexpr double AVOID_TURN_TIMEOUT_S = 6.0;
+constexpr double AVOID_FWD_S = 1.50;
+constexpr double ALIGN_TIMEOUT_S = 25.0;
+constexpr double PARK_TIMEOUT_S = 10.0;
+constexpr double ARM_TIMEOUT_S = 25.0;
+constexpr double FLIGHT_TIMEOUT_S = 2.0;
+constexpr double LAND_SETTLE_S = 1.0;
+constexpr double REWIND_TIMEOUT_S = 25.0;
+constexpr bool USE_YAW_HOLD = true;
 
 constexpr double N20_MAX_RAD_S = 100.0 * 2.0 * 3.141592653589793 / 60.0;  // 100 rpm = 10.472 rad/s
 constexpr double PHASE_RAD = 3.141592653589793;
@@ -98,7 +109,7 @@ public:
   ScalerSimNode()
   : Node("scaler_sim_node")
   {
-    auto_start_ = declare_parameter<bool>("auto_start_mission", false);
+    stairs_expected_ = declare_parameter<bool>("stairs_expected", true);
     auto_esp32_mirror_ = declare_parameter<bool>("auto_esp32_mirror", true);
     band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
 
@@ -305,7 +316,7 @@ private:
     if (cmd == "button" || cmd == "start") {
       manual_override_ = false;
       press_req_ = true;
-      RCLCPP_INFO(get_logger(), "Virtual GPIO23 button pressed");
+      RCLCPP_INFO(get_logger(), "Virtual mission button pressed");
     } else if (cmd == "stop") {
       manual_override_ = true;
       drive_stop();
@@ -442,6 +453,13 @@ private:
     }
   }
 
+  void abort_jump()
+  {
+    servo_target_ = 0.0;
+    hook_pos_ = 0.0;
+    set_jump_state(JumpState::FAULT);
+  }
+
   double update_jump_and_effort(double dt)
   {
     jump_t_ += dt;
@@ -558,9 +576,12 @@ private:
       press_req_ = false;
       if (mission_state_ == MissionState::IDLE) {
         set_mission_state(MissionState::APPROACH);
-      } else if (mission_state_ == MissionState::DONE || mission_state_ == MissionState::ERROR) {
+      } else if (mission_state_ == MissionState::DONE ||
+        mission_state_ == MissionState::ERROR)
+      {
         set_mission_state(MissionState::INIT);
       } else if (mission_state_ != MissionState::INIT) {
+        RCLCPP_WARN(get_logger(), "Mission stopped by button");
         set_mission_state(MissionState::ERROR);
       }
     }
@@ -570,26 +591,31 @@ private:
     }
 
     const ObstacleInfo ob = evaluate_obstacles();
-    const bool e = mission_entry_;
+    const bool entry = mission_entry_;
     mission_entry_ = false;
     mission_t_ += dt;
 
     if (mission_state_ != MissionState::ERROR && jump_state_ == JumpState::FAULT) {
+      RCLCPP_ERROR(get_logger(), "Jump mechanism fault");
       set_mission_state(MissionState::ERROR);
       return;
     }
 
     switch (mission_state_) {
       case MissionState::INIT:
-        if (e) {
+        if (entry) {
           drive_stop();
-        }
-        if (controllers_ready() && imu_ok_ && (tof_l_ok_ || tof_r_ok_)) {
-          if (jump_state_ != JumpState::READY) {
-            request_load();
-          } else {
-            set_mission_state(auto_start_ ? MissionState::APPROACH : MissionState::IDLE);
+          if (!imu_ok_ || (!tof_l_ok_ && !tof_r_ok_)) {
+            RCLCPP_ERROR(
+              get_logger(), "Sensors unavailable (imu=%d tof_left=%d tof_right=%d)",
+              imu_ok_, tof_l_ok_, tof_r_ok_);
+            set_mission_state(MissionState::ERROR);
+            break;
           }
+          request_load();
+        }
+        if (jump_state_ == JumpState::READY) {
+          set_mission_state(MissionState::IDLE);
         }
         break;
 
@@ -598,30 +624,33 @@ private:
         break;
 
       case MissionState::APPROACH: {
-          if (e) {
-            heading_ref_ = yaw_;
-            hold_phase_ = true;
-          }
-          if (ob.looks_like_riser) {
-            set_mission_state(MissionState::ALIGN);
-            break;
-          }
-          if (ob.blocked) {
-            set_mission_state(MissionState::AVOID);
-            break;
-          }
-          const double w = std::clamp(
-            cfg::YAW_HOLD_KP * wrap_pi(heading_ref_ - yaw_),
-            -cfg::YAW_HOLD_MAX, cfg::YAW_HOLD_MAX);
-          drive_vw(cfg::CRUISE, w);
-          if (mission_t_ > 90.0) {
-            set_mission_state(MissionState::ERROR);
-          }
+        if (entry) {
+          heading_ref_ = yaw_;
+          hold_phase_ = true;
+        }
+        if (ob.looks_like_riser && stairs_expected_) {
+          set_mission_state(MissionState::ALIGN);
           break;
         }
+        if (ob.blocked) {
+          set_mission_state(MissionState::AVOID);
+          break;
+        }
+        double w = 0.0;
+        if (cfg::USE_YAW_HOLD) {
+          w = std::clamp(
+            cfg::YAW_HOLD_KP * wrap_pi(heading_ref_ - yaw_),
+            -cfg::YAW_HOLD_MAX, cfg::YAW_HOLD_MAX);
+        }
+        drive_vw(cfg::CRUISE, w);
+        if (mission_t_ > cfg::APPROACH_TIMEOUT_S) {
+          set_mission_state(MissionState::ERROR);
+        }
+        break;
+      }
 
       case MissionState::AVOID:
-        if (e) {
+        if (entry) {
           turn_dir_ = (ob.dist_left < ob.dist_right) ? -1.0 : 1.0;
           avoid_phase_ = 0;
           clear_cnt_ = 0;
@@ -630,11 +659,11 @@ private:
         if (avoid_phase_ == 0) {
           drive_vw(0.0, turn_dir_ * cfg::TURN);
           clear_cnt_ = ob.blocked ? 0 : clear_cnt_ + 1;
-          if (mission_t_ > 0.5 && clear_cnt_ >= 30) {
+          if (mission_t_ > cfg::AVOID_MIN_TURN_S && clear_cnt_ >= 3) {
             avoid_phase_ = 1;
             avoid_t2_ = 0.0;
           }
-          if (mission_t_ > 6.0) {
+          if (mission_t_ > cfg::AVOID_TURN_TIMEOUT_S) {
             set_mission_state(MissionState::ERROR);
           }
         } else {
@@ -646,20 +675,20 @@ private:
           } else {
             drive_vw(cfg::CRUISE, 0.0);
           }
-          if (avoid_t2_ > 1.5) {
+          if (avoid_t2_ > cfg::AVOID_FWD_S) {
             set_mission_state(MissionState::APPROACH);
           }
         }
         break;
 
       case MissionState::ALIGN:
-        if (e) {
+        if (entry) {
           hold_phase_ = true;
           align_stable_ = 0;
           align_lost_ = 0;
         }
         if (ob.min_dist >= cfg::RISER_DETECT_MM) {
-          if (++align_lost_ >= 200) {
+          if (++align_lost_ >= 20) {
             set_mission_state(MissionState::APPROACH);
             break;
           }
@@ -678,33 +707,33 @@ private:
           align_stable_ = 0;
         } else {
           drive_stop();
-          if (++align_stable_ >= cfg::ALIGN_STABLE_CYCLES * 10) {
+          if (++align_stable_ >= cfg::ALIGN_STABLE_CYCLES) {
             set_mission_state(MissionState::PARK);
           }
         }
-        if (mission_t_ > 25.0) {
+        if (mission_t_ > cfg::ALIGN_TIMEOUT_S) {
           set_mission_state(MissionState::ERROR);
         }
         break;
 
       case MissionState::PARK:
-        if (e) {
+        if (entry) {
           drive_park();
         }
         if (legs_parked_) {
           set_mission_state(MissionState::ARM);
-        } else if (mission_t_ > 10.0) {
+        } else if (mission_t_ > cfg::PARK_TIMEOUT_S) {
           set_mission_state(MissionState::ERROR);
         }
         break;
 
       case MissionState::ARM:
-        if (e && jump_state_ != JumpState::READY) {
+        if (entry && jump_state_ != JumpState::READY) {
           request_load();
         }
         if (jump_state_ == JumpState::READY) {
           set_mission_state(MissionState::FIRE);
-        } else if (mission_t_ > 25.0) {
+        } else if (mission_t_ > cfg::ARM_TIMEOUT_S) {
           set_mission_state(MissionState::ERROR);
         }
         break;
@@ -715,39 +744,37 @@ private:
         break;
 
       case MissionState::FLIGHT:
-        if (e) {
+        if (entry) {
           impact_cleared_ = false;
         }
-        if (!impact_cleared_ && mission_t_ > 0.45) {
+        if (!impact_cleared_ && mission_t_ > 0.5) {
           impact_latched_ = false;
           impact_cleared_ = true;
         }
-        if ((impact_cleared_ && impact_latched_) || mission_t_ > 2.0) {
+        if ((impact_cleared_ && impact_latched_) || mission_t_ > cfg::FLIGHT_TIMEOUT_S) {
           set_mission_state(MissionState::LAND_CHECK);
         }
         break;
 
       case MissionState::LAND_CHECK:
-        if (e && jump_state_ == JumpState::AIRBORNE) {
-          set_jump_state(JumpState::UNKNOWN);
+        if (entry && jump_state_ == JumpState::AIRBORNE) {
+          set_jump_state(JumpState::UNKNOWN);  // simulated notifyLanded()
         }
-        if (mission_t_ > 1.0) {
+        if (mission_t_ > cfg::LAND_SETTLE_S) {
           const double tilt_deg = tilt_rad_ * 57.29578;
-          RCLCPP_INFO(
-            get_logger(), "Landed at z=%.3f m, tilt=%.1f deg",
-            latest_odom_.pose.pose.position.z, tilt_deg);
+          RCLCPP_INFO(get_logger(), "Landing tilt: %.1f deg", tilt_deg);
           set_mission_state(
             tilt_deg > cfg::LAND_MAX_TILT_DEG ? MissionState::ERROR : MissionState::REWIND);
         }
         break;
 
       case MissionState::REWIND:
-        if (e) {
+        if (entry) {
           request_load();
         }
         if (jump_state_ == JumpState::READY) {
           set_mission_state(MissionState::DONE);
-        } else if (mission_t_ > 25.0) {
+        } else if (mission_t_ > cfg::REWIND_TIMEOUT_S) {
           set_mission_state(MissionState::ERROR);
         }
         break;
@@ -757,8 +784,9 @@ private:
         break;
 
       case MissionState::ERROR:
-        if (e) {
+        if (entry) {
           drive_stop();
+          abort_jump();
         }
         break;
     }
@@ -893,7 +921,12 @@ private:
       carriage_effort = update_esp32_mirror_effort();
     } else {
       if (controllers_ready()) {
-        update_mission(dt);
+        mission_accum_ += dt;
+        if (mission_accum_ >= 0.020) {
+          const double mission_dt = mission_accum_;
+          mission_accum_ = 0.0;
+          update_mission(mission_dt);
+        }
         update_drivetrain(dt);
       }
       carriage_effort = update_jump_and_effort(dt);
@@ -969,7 +1002,7 @@ private:
     }
   }
 
-  bool auto_start_{false};
+  bool stairs_expected_{true};
   bool auto_esp32_mirror_{true};
   bool esp32_mirror_active_{false};
   bool ext_imu_{false}, ext_range_l_{false}, ext_range_r_{false};
@@ -1013,6 +1046,7 @@ private:
   MissionState mission_state_{MissionState::INIT};
   bool mission_entry_{true};
   double mission_t_{0.0};
+  double mission_accum_{0.0};
   double heading_ref_{0.0};
   double turn_dir_{1.0};
   int avoid_phase_{0};

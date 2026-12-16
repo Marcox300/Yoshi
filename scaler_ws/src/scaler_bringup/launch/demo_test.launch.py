@@ -1,10 +1,10 @@
-"""Standalone demo test launch (to run in parallel with simulation.launch.py).
+"""Run the autonomous Mission test alongside simulation.launch.py.
 
-Does NOT launch Gazebo. Start the simulation first in another terminal:
-  Terminal 1: ros2 launch scaler_bringup simulation.launch.py
-  Terminal 2: ros2 launch scaler_bringup demo_test.launch.py
+Terminal 1: ros2 launch scaler_bringup simulation.launch.py
+Terminal 2: ros2 launch scaler_bringup demo_test.launch.py
 
-Walks forward for 2 seconds, stops/parks, jumps, and prints live IMU & ToF readings.
+The test node waits for INIT -> IDLE, presses the virtual button once and
+monitors the Mission until DONE or ERROR. It never publishes /cmd_vel.
 """
 
 from launch import LaunchDescription
@@ -17,32 +17,26 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
-            'forward_speed', default_value='0.08',
-            description='Forward linear.x velocity (m/s) sent on /cmd_vel'),
-        DeclareLaunchArgument(
-            'walk_duration', default_value='2.0',
-            description='Duration (s) of forward walking before stopping to jump'),
+            'start_on_idle', default_value='true',
+            description='Automatically press the virtual start button in IDLE'),
         DeclareLaunchArgument(
             'exit_when_done', default_value='true',
-            description='Whether scaler_test_jump exits after completing the jump'),
+            description='Exit the test node on DONE or ERROR'),
         DeclareLaunchArgument(
-            'standalone_fallback', default_value='false',
-            description='If true, generate synthetic IMU/ToF if Gazebo is not running'),
-
+            'telemetry_period', default_value='0.5',
+            description='Seconds between IMU/ToF telemetry messages'),
         Node(
             package='scaler_twin',
             executable='scaler_test_jump',
             output='screen',
             emulate_tty=True,
             parameters=[{
-                'forward_speed': ParameterValue(
-                    LaunchConfiguration('forward_speed'), value_type=float),
-                'walk_duration': ParameterValue(
-                    LaunchConfiguration('walk_duration'), value_type=float),
+                'start_on_idle': ParameterValue(
+                    LaunchConfiguration('start_on_idle'), value_type=bool),
                 'exit_when_done': ParameterValue(
                     LaunchConfiguration('exit_when_done'), value_type=bool),
-                'standalone_fallback': ParameterValue(
-                    LaunchConfiguration('standalone_fallback'), value_type=bool),
+                'telemetry_period': ParameterValue(
+                    LaunchConfiguration('telemetry_period'), value_type=float),
             }],
         ),
     ])

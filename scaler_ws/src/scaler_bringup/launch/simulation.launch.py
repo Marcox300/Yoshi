@@ -1,15 +1,12 @@
 """Scaler Gazebo Harmonic simulation & Digital Twin launch (standalone environment).
 
-Launch this in Terminal 1, then run EITHER the test OR the real ESP32 in Terminal 2:
-  - Terminal 2 (test):  ros2 launch scaler_bringup demo_test.launch.py
-                        (or: ros2 run scaler_twin scaler_test_jump / scaler_cli)
-  - Terminal 2 (ESP32): ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
+Launch this in Terminal 1, then run the mission test in Terminal 2:
+  - Terminal 2: ros2 launch scaler_bringup demo_test.launch.py
 
 Modes:
-  mode:=auto  (default) Accepts test/CLI commands in simulation AND automatically switches
-              to live Digital Twin mirror mode whenever an external ESP32 publishes /scaler/*
-  mode:=sim   Pure physics simulation + virtual firmware publishing /scaler/*
-  mode:=twin  Dedicated Digital Twin mirror-only node (never publishes /scaler/*)
+  mode:=sim   Standalone physics simulation + virtual firmware publishing /scaler/* (default)
+  mode:=auto  Optional live Digital Twin mirror mode
+  mode:=twin  Dedicated Digital Twin mirror-only node
 """
 
 from os.path import join
@@ -28,8 +25,7 @@ def generate_launch_description():
     launch_dir = join(get_package_share_directory('scaler_bringup'), 'launch')
 
     mode = LaunchConfiguration('mode')
-    auto_start = LaunchConfiguration('auto_start')
-
+    
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(join(launch_dir, 'robot_gazebo.launch.py')),
         launch_arguments={'world': LaunchConfiguration('world'),
@@ -48,7 +44,6 @@ def generate_launch_description():
         output='screen',
         parameters=[{
             'use_sim_time': True,
-            'auto_start_mission': ParameterValue(auto_start, value_type=bool),
             'auto_esp32_mirror': ParameterValue(
                 PythonExpression(["'", mode, "' == 'auto'"]), value_type=bool),
         }],
@@ -69,10 +64,8 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='stairs',
                               description='stairs | stairs_obstacle | empty'),
         DeclareLaunchArgument(
-            'mode', default_value='auto',
-            description='auto (sim + auto-mirror ESP32) | sim (virtual firmware) | twin (mirror only)'),
-        DeclareLaunchArgument('auto_start', default_value='false',
-                              description='Start autonomous stair mission immediately without button press'),
+            'mode', default_value='sim',
+            description='sim (standalone physics simulation) | auto (optional ESP32 mirror) | twin (mirror only)'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
         gazebo,

@@ -6,7 +6,7 @@ Launch files, mundos de Gazebo Harmonic y configuración de `ros_gz_bridge` para
 
 | Launch | Qué lanza |
 |---|---|
-| `simulation.launch.py` | Entorno de simulación (sin prueba automática): Gazebo Harmonic + robot + controladores + RViz2 + nodo puente (`mode:=auto` por defecto: acepta la prueba/CLI en paralelo y pasa automáticamente a espejo Gemelo Digital si detecta la ESP32 en `/scaler/*`). |
+| `simulation.launch.py` | Entorno de simulación (sin prueba automática): Gazebo Harmonic + robot + controladores + RViz2 + nodo puente (`mode:=sim` por defecto: acepta la prueba/CLI en paralelo y pasa automáticamente a espejo Gemelo Digital si detecta la ESP32 en `/scaler/*`). |
 | `demo_test.launch.py` | **Solo la prueba** (para lanzar en otra terminal en paralelo con `simulation.launch.py`): ejecuta `scaler_test_jump` (avanza 2 s, para, salta e imprime IMU y ToF en consola). |
 | `digital_twin.launch.py` | Atajo de `simulation.launch.py mode:=twin` (modo exclusivamente espejo de la ESP32 real en `/scaler/*`). |
 | `robot_gazebo.launch.py` | Servidor Gazebo (+ GUI), `robot_state_publisher` (`hardware:=gazebo`), spawn del modelo y `ros_gz_bridge`. |
