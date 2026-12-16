@@ -1,8 +1,15 @@
-"""Full Scaler Gazebo simulation & Digital Twin launch.
+"""Scaler Gazebo Harmonic simulation & Digital Twin launch (standalone environment).
+
+Launch this in Terminal 1, then run EITHER the test OR the real ESP32 in Terminal 2:
+  - Terminal 2 (test):  ros2 launch scaler_bringup demo_test.launch.py
+                        (or: ros2 run scaler_twin scaler_test_jump / scaler_cli)
+  - Terminal 2 (ESP32): ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
 
 Modes:
-  mode:=sim   (default) Physics simulation + simulated firmware publishing /scaler/*
-  mode:=twin  Live Digital Twin mirroring a real micro-ROS ESP32 publishing /scaler/*
+  mode:=auto  (default) Accepts test/CLI commands in simulation AND automatically switches
+              to live Digital Twin mirror mode whenever an external ESP32 publishes /scaler/*
+  mode:=sim   Pure physics simulation + virtual firmware publishing /scaler/*
+  mode:=twin  Dedicated Digital Twin mirror-only node (never publishes /scaler/*)
 """
 
 from os.path import join
@@ -14,6 +21,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
@@ -34,13 +42,15 @@ def generate_launch_description():
     )
 
     sim_node = Node(
-        condition=IfCondition(PythonExpression(["'", mode, "' == 'sim'"])),
+        condition=IfCondition(PythonExpression(["'", mode, "' in ('auto', 'sim')"])),
         package='scaler_twin',
         executable='scaler_sim_node',
         output='screen',
         parameters=[{
             'use_sim_time': True,
-            'auto_start_mission': auto_start,
+            'auto_start_mission': ParameterValue(auto_start, value_type=bool),
+            'auto_esp32_mirror': ParameterValue(
+                PythonExpression(["'", mode, "' == 'auto'"]), value_type=bool),
         }],
     )
 
@@ -58,8 +68,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('world', default_value='stairs',
                               description='stairs | stairs_obstacle | empty'),
-        DeclareLaunchArgument('mode', default_value='sim',
-                              description='sim (virtual firmware + physics) | twin (mirror real ESP32 /scaler/*)'),
+        DeclareLaunchArgument(
+            'mode', default_value='auto',
+            description='auto (sim + auto-mirror ESP32) | sim (virtual firmware) | twin (mirror only)'),
         DeclareLaunchArgument('auto_start', default_value='false',
                               description='Start autonomous stair mission immediately without button press'),
         DeclareLaunchArgument('gui', default_value='true'),

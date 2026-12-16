@@ -1,9 +1,14 @@
 // Test & Demo Node for Scaler Digital Twin (scaler_test_jump):
-//   1. Waits for Gazebo / scaler_sim_node to be ready (or falls back to synthetic sensor sim
-//      if run standalone without Gazebo).
-//   2. Publishes forward velocity (/cmd_vel) for 2.0 seconds.
-//   3. Stops (/cmd_vel = 0 + park legs) and triggers the jump ("fire").
-//   4. Continuously prints simulated IMU (roll/pitch/yaw, linear acc + |a| in g, gyro)
+//   Run in parallel in a separate terminal while simulation.launch.py is running:
+//     Terminal 1: ros2 launch scaler_bringup simulation.launch.py
+//     Terminal 2: ros2 launch scaler_bringup demo_test.launch.py
+//                 (or: ros2 run scaler_twin scaler_test_jump)
+//
+//   1. Waits for the Gazebo simulation (/scaler/* + /scaler/sim/cmd) to be ready.
+//   2. Rewinds the winch automatically if a previous jump left the carriage unlatched.
+//   3. Publishes forward velocity (/cmd_vel) for 2.0 seconds.
+//   4. Stops (/cmd_vel = 0 + park legs) and triggers the jump ("fire").
+//   5. Continuously prints simulated IMU (roll/pitch/yaw, linear acc + |a| in g, gyro)
 //      and left/right VL53L0X ToF distances (mm) on screen.
 
 #include <algorithm>
@@ -38,6 +43,7 @@ public:
     stop_duration_ = declare_parameter<double>("stop_duration", 0.9);    // s (stop & park before jump)
     post_jump_duration_ = declare_parameter<double>("post_jump_duration", 3.0);  // s
     exit_when_done_ = declare_parameter<bool>("exit_when_done", true);
+    standalone_fallback_ = declare_parameter<bool>("standalone_fallback", false);
 
     cmd_vel_pub_ = create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
     sim_cmd_pub_ = create_publisher<std_msgs::msg::String>("/scaler/sim/cmd", 10);
@@ -271,6 +277,10 @@ private:
       const bool gazebo_ready =
         sim_cmd_pub_->get_subscription_count() > 0 && has_imu_ && has_tof_ && mission_state_ >= 1;
       if (gazebo_ready) {
+        if (jump_state_ != static_cast<int8_t>(JumpState::READY)) {
+          publish_sim_cmd("load");
+          std::printf("[INFO] Recargando cabrestante antes del salto (load)...\n");
+        }
         t0_s_ = current_time_s();
         phase_start_s_ = t0_s_;
         phase_ = Phase::WALK_FWD;
@@ -278,7 +288,10 @@ private:
           "\n>>> FASE 1: Publicando velocidad hacia delante (/cmd_vel vx=%.2f m/s) durante %.1f s...\n",
           forward_speed_, walk_duration_);
         std::fflush(stdout);
-      } else if (elapsed_wall_s() > 10.0 && sim_cmd_pub_->get_subscription_count() == 0) {
+      } else if (
+        standalone_fallback_ && elapsed_wall_s() > 10.0 &&
+        sim_cmd_pub_->get_subscription_count() == 0)
+      {
         enable_synthetic_sensors();
         t0_s_ = current_time_s();
         phase_start_s_ = t0_s_;
@@ -286,6 +299,11 @@ private:
         std::printf(
           "\n>>> FASE 1: Publicando velocidad hacia delante (/cmd_vel vx=%.2f m/s) durante %.1f s...\n",
           forward_speed_, walk_duration_);
+        std::fflush(stdout);
+      } else if (tick_count_ == 1 || tick_count_ % 60 == 0) {
+        std::printf(
+          "[INFO] Esperando a la simulacion en paralelo "
+          "(lanza en otra terminal: ros2 launch scaler_bringup simulation.launch.py)...\n");
         std::fflush(stdout);
       }
       return;
@@ -320,7 +338,11 @@ private:
       case Phase::STOP_BEFORE_JUMP:
         phase_tag = "PARADA";
         publish_twist(0.0, 0.0);
-        if (t_phase >= stop_duration_) {
+        if (
+          t_phase >= stop_duration_ &&
+          (synthetic_mode_ || jump_state_ == static_cast<int8_t>(JumpState::READY) ||
+          t_phase >= stop_duration_ + 4.0))
+        {
           publish_sim_cmd("fire");
           phase_start_s_ = now_s;
           phase_ = Phase::JUMP_AND_OBSERVE;
@@ -362,6 +384,7 @@ private:
   double stop_duration_{0.9};
   double post_jump_duration_{3.0};
   bool exit_when_done_{true};
+  bool standalone_fallback_{false};
 
   Phase phase_{Phase::WAIT_SIM};
   bool synthetic_mode_{false};

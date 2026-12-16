@@ -6,10 +6,10 @@ Nodos C++ (`rclcpp`) del gemelo digital y simulación del firmware micro-ROS de 
 
 | Ejecutable | Modo | Función |
 |---|---|---|
-| `scaler_sim_node` | `mode:=sim` (simulación física completa) | Simula en Gazebo la cinemática de 6 barras del hexápodo, la física neo-Hookeana de las gomas de látex + cabrestante + servo SG90 del salto, la máquina de estados autónoma del firmware y **publica exactamente los mismos 7 topics `/scaler/*` que la ESP32**. |
-| `scaler_twin_mirror` | `mode:=twin` (gemelo digital conectado a la ESP32 real) | **Solo se suscribe** a los topics `/scaler/*` publicados por micro-ROS desde la ESP32 real (`joint_states`, `odom`, `imu/data`, `mission/state`, `jump/state`), resuelve analíticamente los lazos de 6 barras de las patas y replica la postura 3D y articulaciones del robot real en Gazebo y RViz2. |
+| `scaler_sim_node` | `mode:=auto` (por defecto) o `mode:=sim` | Simula en Gazebo la cinemática de 6 barras del hexápodo, la física neo-Hookeana de las gomas de látex + cabrestante + servo SG90 del salto y publica los 7 topics `/scaler/*`. Con `auto_esp32_mirror:=true` (`mode:=auto`), si detecta una ESP32 real publicando `/scaler/*` en paralelo, silencia su telemetría simulada y pasa automáticamente a replicar en vivo a la ESP32. |
+| `scaler_twin_mirror` | `mode:=twin` (solo espejo) | **Solo se suscribe** a los topics `/scaler/*` publicados por micro-ROS desde la ESP32 real (`joint_states`, `odom`, `imu/data`, `mission/state`, `jump/state`), resuelve analíticamente los lazos de 6 barras de las patas y replica la postura 3D y el salto del robot real en Gazebo y RViz2. |
 | `scaler_cli` | Ambos | Terminal interactiva (`start`, `walk <v> <w>`, `stop`, `park`, `load`, `fire`, `status`) para monitorizar `/scaler/*` y controlar la simulación. |
-| `scaler_test_jump` | `mode:=sim` o standalone | Nodo de demostración: publica velocidad hacia delante (`/cmd_vel`) durante 2.0 s, para/aparca, dispara el salto e imprime por pantalla en tiempo real la IMU (`rpy`, `acc`, `|a|` en `g`, `gyro`) y los 2 sensores ToF (`mm`). Si se ejecuta sin Gazebo abierto, activa un simulador sintético interno de IMU + ToF. |
+| `scaler_test_jump` | En paralelo con `simulation.launch.py` | Nodo de prueba independiente (`ros2 launch scaler_bringup demo_test.launch.py` o `ros2 run scaler_twin scaler_test_jump`): espera a la simulación activa, recarga si es necesario, avanza (`/cmd_vel`) durante 2.0 s, para/aparca, dispara el salto e imprime en tiempo real la IMU y los 2 sensores ToF (`mm`). |
 
 ## Topics de `scaler_firmware` (`/scaler/*`)
 

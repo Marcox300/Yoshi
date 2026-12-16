@@ -20,6 +20,7 @@
 #include <rclc/executor.h>
 #include <rmw_microros/rmw_microros.h>
 #include <rmw_microros/discovery.h>
+#include <geometry_msgs/msg/twist.h>
 #include <std_msgs/msg/string.h>
 
 #define UROS_LOG_MAX_LEN    240
@@ -28,13 +29,18 @@
 #define UROS_STATUS_LED_PIN GPIO_NUM_12
 
 typedef void (*uros_cmd_cb_t)(const char *cmd);
+typedef void (*uros_twist_cb_t)(float linear_x, float angular_z);
+typedef void (*uros_conn_cb_t)(bool connected);
 typedef rcl_ret_t (*uros_pub2_init_fn_t)(rcl_node_t *node, rcl_publisher_t *pub);
 typedef rcl_ret_t (*uros_pub2_tick_fn_t)(rcl_publisher_t *pub);
 
 typedef struct {
     const char *node_name;
-    uros_cmd_cb_t cmd_cb;              // Suscripcion opcional a /prueba/cmd
-    uros_pub2_init_fn_t pub2_init_fn;  // Segundo publisher opcional (max 2 en libmicroros.a)
+    uros_cmd_cb_t cmd_cb;              // Suscripcion opcional 1: /prueba/cmd (std_msgs/String)
+    const char *twist_topic;           // Nombre del topic Twist (por defecto "cmd_vel")
+    uros_twist_cb_t twist_cb;          // Suscripcion opcional 2: /cmd_vel (geometry_msgs/Twist)
+    uros_conn_cb_t conn_cb;            // Callback opcional al conectar/desconectar del agente
+    uros_pub2_init_fn_t pub2_init_fn;  // Segundo publisher opcional (max 2 pubs y 2 subs en libmicroros.a)
     uros_pub2_tick_fn_t pub2_tick_fn;
     uint32_t pub2_period_ms;
 } uros_helper_cfg_t;
@@ -43,13 +49,20 @@ typedef struct {
     char text[UROS_LOG_MAX_LEN];
 } uros_log_item_t;
 
+typedef struct {
+    float linear_x;
+    float angular_z;
+} uros_twist_item_t;
+
 static QueueHandle_t s_uros_log_q = NULL;
 static QueueHandle_t s_uros_cmd_q = NULL;
+static QueueHandle_t s_uros_twist_q = NULL;
 static uros_helper_cfg_t s_uros_cfg = {0};
 static volatile bool s_uros_connected = false;
 
 static char s_recv_cmd_buf[UROS_CMD_MAX_LEN];
 static std_msgs__msg__String s_recv_cmd_msg;
+static geometry_msgs__msg__Twist s_recv_twist_msg;
 
 static inline bool uros_is_connected(void)
 {
@@ -93,6 +106,21 @@ static void uros_internal_sub_cb(const void *msgin)
     }
 }
 
+static void uros_internal_twist_cb(const void *msgin)
+{
+    const geometry_msgs__msg__Twist *msg = (const geometry_msgs__msg__Twist *)msgin;
+    if (msg == NULL) {
+        return;
+    }
+    uros_twist_item_t item = {
+        .linear_x  = (float)msg->linear.x,
+        .angular_z = (float)msg->angular.z,
+    };
+    if (s_uros_twist_q != NULL) {
+        xQueueOverwrite(s_uros_twist_q, &item);
+    }
+}
+
 static void uros_cmd_dispatch_task(void *arg)
 {
     (void)arg;
@@ -106,10 +134,24 @@ static void uros_cmd_dispatch_task(void *arg)
     }
 }
 
+static void uros_twist_dispatch_task(void *arg)
+{
+    (void)arg;
+    uros_twist_item_t item;
+    while (1) {
+        if (xQueueReceive(s_uros_twist_q, &item, portMAX_DELAY) == pdTRUE) {
+            if (s_uros_cfg.twist_cb != NULL) {
+                s_uros_cfg.twist_cb(item.linear_x, item.angular_z);
+            }
+        }
+    }
+}
+
 static void uros_worker_task(void *arg)
 {
     (void)arg;
     const char *TAG = "uros";
+    rcl_ret_t rc_unused;
 
     gpio_config_t led_cfg = {
         .pin_bit_mask = (1ULL << UROS_STATUS_LED_PIN),
@@ -137,7 +179,7 @@ static void uros_worker_task(void *arg)
         bool agent_found = (rmw_uros_ping_agent_options(400, 1, rmw_opt) == RMW_RET_OK);
         if (!agent_found) {
             // Si la IP del PC cambio por DHCP en Robotech, autodescubrir el agente en la red
-            rcl_init_options_fini(&init_opt);
+            rc_unused = rcl_init_options_fini(&init_opt);
             init_opt = rcl_get_zero_initialized_init_options();
             if (rcl_init_options_init(&init_opt, alloc) == RCL_RET_OK) {
                 rmw_opt = rcl_init_options_get_rmw_init_options(&init_opt);
@@ -151,7 +193,7 @@ static void uros_worker_task(void *arg)
         if (!agent_found) {
             led_blink = !led_blink;
             gpio_set_level(UROS_STATUS_LED_PIN, led_blink ? 1 : 0);
-            rcl_init_options_fini(&init_opt);
+            rc_unused = rcl_init_options_fini(&init_opt);
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
@@ -159,7 +201,7 @@ static void uros_worker_task(void *arg)
         rclc_support_t support;
         memset(&support, 0, sizeof(support));
         if (rclc_support_init_with_options(&support, 0, NULL, &init_opt, &alloc) != RCL_RET_OK) {
-            rcl_init_options_fini(&init_opt);
+            rc_unused = rcl_init_options_fini(&init_opt);
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
@@ -168,7 +210,7 @@ static void uros_worker_task(void *arg)
         const char *nname = (s_uros_cfg.node_name != NULL) ? s_uros_cfg.node_name : "prueba_esp32";
         if (rclc_node_init_default(&node, nname, "", &support) != RCL_RET_OK) {
             rclc_support_fini(&support);
-            rcl_init_options_fini(&init_opt);
+            rc_unused = rcl_init_options_fini(&init_opt);
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
@@ -179,9 +221,9 @@ static void uros_worker_task(void *arg)
                 &node,
                 ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, String),
                 "prueba/log") != RCL_RET_OK) {
-            rcl_node_fini(&node);
+            rc_unused = rcl_node_fini(&node);
             rclc_support_fini(&support);
-            rcl_init_options_fini(&init_opt);
+            rc_unused = rcl_init_options_fini(&init_opt);
             vTaskDelay(pdMS_TO_TICKS(1000));
             continue;
         }
@@ -196,29 +238,57 @@ static void uros_worker_task(void *arg)
             }
         }
 
-        bool has_sub = false;
+        bool has_cmd_sub = false;
+        bool has_twist_sub = false;
+        bool has_executor = false;
         rcl_subscription_t cmd_sub = rcl_get_zero_initialized_subscription();
+        rcl_subscription_t twist_sub = rcl_get_zero_initialized_subscription();
         rclc_executor_t executor = rclc_executor_get_zero_initialized_executor();
-        if (s_uros_cfg.cmd_cb != NULL) {
-            s_recv_cmd_msg.data.data = s_recv_cmd_buf;
-            s_recv_cmd_msg.data.size = 0;
-            s_recv_cmd_msg.data.capacity = sizeof(s_recv_cmd_buf);
 
-            if (rclc_subscription_init_default(
-                    &cmd_sub,
-                    &node,
-                    ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, String),
-                    "prueba/cmd") == RCL_RET_OK) {
-                if (rclc_executor_init(&executor, &support.context, 1, &alloc) == RCL_RET_OK) {
-                    if (rclc_executor_add_subscription(
-                            &executor, &cmd_sub, &s_recv_cmd_msg, &uros_internal_sub_cb, ON_NEW_DATA) == RCL_RET_OK) {
-                        has_sub = true;
-                    } else {
-                        rclc_executor_fini(&executor);
-                        rcl_subscription_fini(&cmd_sub, &node);
+        unsigned int num_handles = 0;
+        if (s_uros_cfg.cmd_cb != NULL) num_handles++;
+        if (s_uros_cfg.twist_cb != NULL) num_handles++;
+
+        if (num_handles > 0) {
+            if (rclc_executor_init(&executor, &support.context, num_handles, &alloc) == RCL_RET_OK) {
+                has_executor = true;
+
+                if (s_uros_cfg.cmd_cb != NULL) {
+                    s_recv_cmd_msg.data.data = s_recv_cmd_buf;
+                    s_recv_cmd_msg.data.size = 0;
+                    s_recv_cmd_msg.data.capacity = sizeof(s_recv_cmd_buf);
+
+                    if (rclc_subscription_init_default(
+                            &cmd_sub,
+                            &node,
+                            ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, String),
+                            "prueba/cmd") == RCL_RET_OK) {
+                        if (rclc_executor_add_subscription(
+                                &executor, &cmd_sub, &s_recv_cmd_msg, &uros_internal_sub_cb, ON_NEW_DATA) == RCL_RET_OK) {
+                            has_cmd_sub = true;
+                        } else {
+                            rc_unused = rcl_subscription_fini(&cmd_sub, &node);
+                        }
                     }
-                } else {
-                    rcl_subscription_fini(&cmd_sub, &node);
+                }
+
+                if (s_uros_cfg.twist_cb != NULL) {
+                    memset(&s_recv_twist_msg, 0, sizeof(s_recv_twist_msg));
+                    const char *ttopic = (s_uros_cfg.twist_topic != NULL) ? s_uros_cfg.twist_topic : "cmd_vel";
+                    if (rclc_subscription_init_default(
+                            &twist_sub,
+                            &node,
+                            ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist),
+                            ttopic) == RCL_RET_OK) {
+                        if (rclc_executor_add_subscription(
+                                &executor, &twist_sub, &s_recv_twist_msg, &uros_internal_twist_cb, ON_NEW_DATA) == RCL_RET_OK) {
+                            has_twist_sub = true;
+                        } else {
+                            rc_unused = rcl_subscription_fini(&twist_sub, &node);
+                        }
+                    } else {
+                        ESP_LOGW(TAG, "No se pudo crear suscripcion Twist en /%s", ttopic);
+                    }
                 }
             }
         }
@@ -227,6 +297,9 @@ static void uros_worker_task(void *arg)
         s_uros_connected = true;
         gpio_set_level(UROS_STATUS_LED_PIN, 1);
         ESP_LOGI(TAG, "Conectado al agente micro-ROS (nodo /%s)", nname);
+        if (s_uros_cfg.conn_cb != NULL) {
+            s_uros_cfg.conn_cb(true);
+        }
 
         // Enviar mensaje de bienvenida por /prueba/log
         {
@@ -236,7 +309,7 @@ static void uros_worker_task(void *arg)
             msg.data.data = hello;
             msg.data.size = strlen(hello);
             msg.data.capacity = sizeof(hello);
-            (void)rcl_publish(&log_pub, &msg, NULL);
+            rc_unused = rcl_publish(&log_pub, &msg, NULL);
         }
 
         uint32_t loop_ms = 20;
@@ -245,8 +318,10 @@ static void uros_worker_task(void *arg)
         int fail_cnt = 0;
 
         while (1) {
-            if (has_sub) {
-                s_recv_cmd_msg.data.size = 0;
+            if (has_executor && (has_cmd_sub || has_twist_sub)) {
+                if (has_cmd_sub) {
+                    s_recv_cmd_msg.data.size = 0;
+                }
                 (void)rclc_executor_spin_some(&executor, RCL_MS_TO_NS(5));
             }
 
@@ -297,18 +372,27 @@ static void uros_worker_task(void *arg)
 
         s_uros_connected = false;
         gpio_set_level(UROS_STATUS_LED_PIN, 0);
+        if (s_uros_cfg.conn_cb != NULL) {
+            s_uros_cfg.conn_cb(false);
+        }
 
-        if (has_sub) {
+        if (has_executor) {
             (void)rclc_executor_fini(&executor);
-            (void)rcl_subscription_fini(&cmd_sub, &node);
+        }
+        if (has_twist_sub) {
+            rc_unused = rcl_subscription_fini(&twist_sub, &node);
+        }
+        if (has_cmd_sub) {
+            rc_unused = rcl_subscription_fini(&cmd_sub, &node);
         }
         if (has_pub2) {
-            (void)rcl_publisher_fini(&pub2, &node);
+            rc_unused = rcl_publisher_fini(&pub2, &node);
         }
-        (void)rcl_publisher_fini(&log_pub, &node);
-        (void)rcl_node_fini(&node);
+        rc_unused = rcl_publisher_fini(&log_pub, &node);
+        rc_unused = rcl_node_fini(&node);
         (void)rclc_support_fini(&support);
-        (void)rcl_init_options_fini(&init_opt);
+        rc_unused = rcl_init_options_fini(&init_opt);
+        (void)rc_unused;
 
         vTaskDelay(pdMS_TO_TICKS(500));
     }
@@ -323,6 +407,10 @@ static inline void uros_helper_start(const uros_helper_cfg_t *cfg)
     if (s_uros_cfg.cmd_cb != NULL) {
         s_uros_cmd_q = xQueueCreate(6, UROS_CMD_MAX_LEN);
         xTaskCreate(uros_cmd_dispatch_task, "uros_cmd", 4096, NULL, 5, NULL);
+    }
+    if (s_uros_cfg.twist_cb != NULL) {
+        s_uros_twist_q = xQueueCreate(1, sizeof(uros_twist_item_t));
+        xTaskCreate(uros_twist_dispatch_task, "uros_twist", 4096, NULL, 6, NULL);
     }
 
 #if defined(CONFIG_MICRO_ROS_ESP_NETIF_WLAN) || defined(CONFIG_MICRO_ROS_ESP_NETIF_ENET)

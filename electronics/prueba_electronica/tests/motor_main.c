@@ -37,7 +37,7 @@ static const char *TAG = "prueba_jga25";
 #define PCNT_LOW_LIMIT      -10000
 
 // Arranque automatico del motor al encender (util para probar con bateria sin USB)
-#define MOTOR_START_PCT      20
+#define MOTOR_START_PCT      60
 #define MOTOR_START_DELAY_MS 3000
 
 static pcnt_unit_handle_t pcnt_unit = NULL;

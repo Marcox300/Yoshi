@@ -33,8 +33,7 @@ public:
   : Node("scaler_twin_mirror")
   {
     use_imu_orientation_ = declare_parameter<bool>("use_imu_orientation", true);
-    carriage_kp_ = declare_parameter<double>("carriage_kp", 80.0);
-    carriage_kd_ = declare_parameter<double>("carriage_kd", 5.0);
+    band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
 
     mech_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
       "/mechanism_position_controller/commands", 10);
@@ -169,22 +168,34 @@ private:
   {
     const HexapodAngles hl = solve_hexapod_side(target_crank_l_);
     const HexapodAngles hr = solve_hexapod_side(target_crank_r_);
-    const double hook = (target_servo_ > 0.15 || target_carriage_ > 0.005) ? 0.35 : 0.0;
+    const bool firing_or_airborne =
+      last_jump_ == static_cast<int8_t>(JumpState::FIRING) ||
+      last_jump_ == static_cast<int8_t>(JumpState::AIRBORNE) ||
+      target_servo_ > 0.25 ||
+      target_carriage_ > 0.040;
+    const bool loading = last_jump_ == static_cast<int8_t>(JumpState::LOADING);
+
+    double hook = 0.0;
+    double force = -15.0;
+    if (firing_or_airborne) {
+      hook = 0.38;
+      force = band_scale_ * latex_band_force_n(gz_carriage_pos_, true);
+    } else if (loading || gz_carriage_pos_ > 0.005) {
+      hook = (gz_carriage_pos_ > 0.001 && gz_carriage_pos_ < 0.010) ? 0.22 : 0.0;
+      force = -12.0 - 10.0 * gz_carriage_vel_;
+    }
 
     // Order matches mechanism_position_controller joints in scaler_controllers.yaml
     std_msgs::msg::Float64MultiArray cmd;
     cmd.data = {
       hl.crank, hl.mid, hl.conn, hl.rear, hl.front, hl.link_rear, hl.link_front,
-      hr.crank, hr.mid, hr.conn, hr.rear, hr.front, hr.link_rear, hr.link_front,
+      hr.crank, hr.mid, hr.conn, hr.rear, hr.front, hl.link_rear, hr.link_front,
       target_servo_, hook
     };
     mech_pub_->publish(cmd);
 
     std_msgs::msg::Float64MultiArray eff;
-    const double force = std::clamp(
-      carriage_kp_ * (target_carriage_ - gz_carriage_pos_) - carriage_kd_ * gz_carriage_vel_,
-      -200.0, 200.0);
-    eff.data = {force};
+    eff.data = {std::clamp(force, -250.0, 250.0)};
     carriage_pub_->publish(eff);
 
     publish_tf();
@@ -192,8 +203,7 @@ private:
 
   bool use_imu_orientation_{true};
   bool has_imu_{false};
-  double carriage_kp_{800.0};
-  double carriage_kd_{18.0};
+  double band_scale_{1.0};
 
   double target_crank_l_{0.0};
   double target_crank_r_{0.0};

@@ -99,6 +99,7 @@ public:
   : Node("scaler_sim_node")
   {
     auto_start_ = declare_parameter<bool>("auto_start_mission", false);
+    auto_esp32_mirror_ = declare_parameter<bool>("auto_esp32_mirror", true);
     band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
 
     // Internal Gazebo actuators
@@ -184,6 +185,65 @@ public:
     // Start latched & ready on the floor (just as exported from jordan.FCStd)
     jump_state_ = JumpState::READY;
     mission_state_ = MissionState::INIT;
+
+    // External ESP32 subscriptions (used when auto_esp32_mirror:=true detects an ESP32 on /scaler/*)
+    rclcpp::SubscriptionOptions ext_opts;
+    ext_opts.ignore_local_publications = true;
+
+    esp_joint_sub_ = create_subscription<sensor_msgs::msg::JointState>(
+      "/scaler/joint_states", 10,
+      [this](sensor_msgs::msg::JointState::ConstSharedPtr m) {
+        if (!auto_esp32_mirror_ || !esp32_mirror_active_) {
+          return;
+        }
+        for (size_t i = 0; i < m->name.size() && i < m->position.size(); ++i) {
+          const auto & n = m->name[i];
+          if (n == "crank_l") {
+            esp_crank_l_ = m->position[i];
+          } else if (n == "crank_r") {
+            esp_crank_r_ = m->position[i];
+          } else if (n == "carriage") {
+            esp_carriage_ = std::clamp(m->position[i], -0.004, cfg::CARRIAGE_STROKE_M);
+          } else if (n == "latch_servo") {
+            esp_servo_ = std::clamp(m->position[i], -0.30, 1.20);
+          }
+        }
+      },
+      ext_opts);
+
+    esp_jump_sub_ = create_subscription<std_msgs::msg::Int8>(
+      "/scaler/jump/state", 10,
+      [this](std_msgs::msg::Int8::ConstSharedPtr m) {
+        if (!auto_esp32_mirror_) {
+          return;
+        }
+        if (m->data != esp_jump_state_) {
+          esp_jump_state_ = m->data;
+          if (esp32_mirror_active_) {
+            RCLCPP_INFO(
+              get_logger(), "ESP32 jump state: %d (%s)",
+              m->data, jump_state_name(m->data));
+          }
+        }
+      },
+      ext_opts);
+
+    esp_mission_sub_ = create_subscription<std_msgs::msg::Int8>(
+      "/scaler/mission/state", 10,
+      [this](std_msgs::msg::Int8::ConstSharedPtr m) {
+        if (!auto_esp32_mirror_) {
+          return;
+        }
+        if (m->data != esp_mission_state_) {
+          esp_mission_state_ = m->data;
+          if (esp32_mirror_active_) {
+            RCLCPP_INFO(
+              get_logger(), "ESP32 mission state: %d (%s)",
+              m->data, mission_state_name(m->data));
+          }
+        }
+      },
+      ext_opts);
 
     // 200 Hz control & physics loop (uses ROS / Gazebo sim clock when use_sim_time:=true)
     last_time_ = now();
@@ -709,8 +769,89 @@ private:
     std_msgs::msg::Int8 m, j;
     m.data = static_cast<int8_t>(mission_state_);
     j.data = static_cast<int8_t>(jump_state_);
-    pub_mission_->publish(m);
-    pub_jump_->publish(j);
+    if (!ext_mission_ && !esp32_mirror_active_) {
+      pub_mission_->publish(m);
+    }
+    if (!ext_jump_ && !esp32_mirror_active_) {
+      pub_jump_->publish(j);
+    }
+  }
+
+  bool has_external_publisher(const std::string & topic) const
+  {
+    const auto infos = get_publishers_info_by_topic(topic);
+    const std::string my_name = get_name();
+    const std::string my_ns = get_namespace();
+    for (const auto & info : infos) {
+      if (info.node_name() != my_name || info.node_namespace() != my_ns) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void update_external_esp32_detection()
+  {
+    if (!auto_esp32_mirror_) {
+      return;
+    }
+    ext_imu_ = has_external_publisher("/scaler/imu/data");
+    ext_range_l_ = has_external_publisher("/scaler/range/left");
+    ext_range_r_ = has_external_publisher("/scaler/range/right");
+    ext_joint_ = has_external_publisher("/scaler/joint_states");
+    ext_odom_ = has_external_publisher("/scaler/odom");
+    ext_mission_ = has_external_publisher("/scaler/mission/state");
+    ext_jump_ = has_external_publisher("/scaler/jump/state");
+
+    const bool active_now = ext_joint_;
+    if (active_now && !esp32_mirror_active_) {
+      esp32_mirror_active_ = true;
+      esp_crank_l_ = crank_l_;
+      esp_crank_r_ = crank_r_;
+      esp_servo_ = servo_pos_;
+      esp_carriage_ = carriage_pos_;
+      RCLCPP_INFO(
+        get_logger(),
+        "ESP32 detectada en /scaler/joint_states -> modo Gemelo Digital en vivo "
+        "(silenciando telemetria simulada /scaler/*)");
+    } else if (!active_now && esp32_mirror_active_) {
+      esp32_mirror_active_ = false;
+      drive_stop();
+      servo_target_ = 0.0;
+      servo_pos_ = 0.0;
+      RCLCPP_INFO(
+        get_logger(),
+        "ESP32 desconectada de /scaler/joint_states -> volviendo a modo Simulacion");
+    }
+  }
+
+  double update_esp32_mirror_effort()
+  {
+    crank_l_ = esp_crank_l_;
+    crank_r_ = esp_crank_r_;
+    servo_pos_ = esp_servo_;
+
+    const bool firing_or_airborne =
+      esp_jump_state_ == static_cast<int8_t>(JumpState::FIRING) ||
+      esp_jump_state_ == static_cast<int8_t>(JumpState::AIRBORNE) ||
+      esp_servo_ > 0.25 ||
+      esp_carriage_ > 0.040;
+
+    const bool loading =
+      esp_jump_state_ == static_cast<int8_t>(JumpState::LOADING);
+
+    double effort_n = -15.0;
+    if (firing_or_airborne) {
+      hook_pos_ = 0.38;
+      effort_n = band_scale_ * latex_band_force_n(carriage_pos_, true);
+    } else if (loading || carriage_pos_ > 0.005) {
+      hook_pos_ = (carriage_pos_ > 0.001 && carriage_pos_ < 0.010) ? 0.22 : 0.0;
+      effort_n = -12.0 - 10.0 * carriage_vel_;
+    } else {
+      hook_pos_ = 0.0;
+      effort_n = -15.0;
+    }
+    return std::clamp(effort_n, -250.0, 250.0);
   }
 
   sensor_msgs::msg::Range make_range_msg(const std::string & frame_id, double mm, rclcpp::Time t)
@@ -743,11 +884,20 @@ private:
       dt = 0.005;
     }
 
-    if (controllers_ready()) {
-      update_mission(dt);
-      update_drivetrain(dt);
+    if (tick_ == 0 || tick_ % 40 == 0) {
+      update_external_esp32_detection();
     }
-    const double carriage_effort = update_jump_and_effort(dt);
+
+    double carriage_effort = 0.0;
+    if (esp32_mirror_active_) {
+      carriage_effort = update_esp32_mirror_effort();
+    } else {
+      if (controllers_ready()) {
+        update_mission(dt);
+        update_drivetrain(dt);
+      }
+      carriage_effort = update_jump_and_effort(dt);
+    }
 
     // 1. Send 16 joint positions to mechanism_position_controller
     const HexapodAngles hl = solve_hexapod_side(crank_l_);
@@ -781,14 +931,14 @@ private:
       tf_broadcaster_->sendTransform(tf);
     }
 
-    // IMU: 50 Hz
-    if (imu_ok_ && tick_ % 4 == 0) {
+    // IMU: 50 Hz (muted if external ESP32 publishes /scaler/imu/data)
+    if (imu_ok_ && tick_ % 4 == 0 && !ext_imu_ && !esp32_mirror_active_) {
       latest_imu_.header.stamp = t_now;
       pub_imu_->publish(latest_imu_);
     }
 
-    // /scaler/joint_states (exact 4 firmware joints): ~12.5 Hz
-    if (tick_ % 16 == 0) {
+    // /scaler/joint_states (exact 4 firmware joints): ~12.5 Hz (muted if ESP32 is active)
+    if (tick_ % 16 == 0 && !ext_joint_ && !esp32_mirror_active_) {
       sensor_msgs::msg::JointState js;
       js.header.stamp = t_now;
       js.name = {"crank_l", "crank_r", "carriage", "latch_servo"};
@@ -796,26 +946,36 @@ private:
       pub_joint_->publish(js);
     }
 
-    // /scaler/odom & /scaler/range/{left,right}: 10 Hz
-    if (tick_ % 20 == 0) {
-      if (odom_ok_) {
+    // /scaler/odom & /scaler/range/{left,right}: 10 Hz (muted per-topic if ESP32 publishes them)
+    if (tick_ % 20 == 0 && !esp32_mirror_active_) {
+      if (odom_ok_ && !ext_odom_) {
         nav_msgs::msg::Odometry od = latest_odom_;
         od.header.stamp = t_now;
         od.header.frame_id = "odom";
         od.child_frame_id = "base_link";
         pub_odom_->publish(od);
       }
-      pub_range_l_->publish(make_range_msg("tof_left_link", tof_l_mm_, t_now));
-      pub_range_r_->publish(make_range_msg("tof_right_link", tof_r_mm_, t_now));
+      if (!ext_range_l_) {
+        pub_range_l_->publish(make_range_msg("tof_left_link", tof_l_mm_, t_now));
+      }
+      if (!ext_range_r_) {
+        pub_range_r_->publish(make_range_msg("tof_right_link", tof_r_mm_, t_now));
+      }
     }
 
     // /scaler/mission/state & /scaler/jump/state: 2 Hz
-    if (tick_ % 100 == 0) {
+    if (tick_ % 100 == 0 && !esp32_mirror_active_) {
       publish_states_now();
     }
   }
 
   bool auto_start_{false};
+  bool auto_esp32_mirror_{true};
+  bool esp32_mirror_active_{false};
+  bool ext_imu_{false}, ext_range_l_{false}, ext_range_r_{false};
+  bool ext_joint_{false}, ext_odom_{false}, ext_mission_{false}, ext_jump_{false};
+  double esp_crank_l_{0.0}, esp_crank_r_{0.0}, esp_carriage_{0.0}, esp_servo_{0.0};
+  int8_t esp_jump_state_{-1}, esp_mission_state_{-1};
   bool manual_override_{false};
   bool press_req_{false};
   double band_scale_{1.0};
@@ -884,6 +1044,9 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr gz_joint_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr cmd_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr esp_joint_sub_;
+  rclcpp::Subscription<std_msgs::msg::Int8>::SharedPtr esp_jump_sub_;
+  rclcpp::Subscription<std_msgs::msg::Int8>::SharedPtr esp_mission_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

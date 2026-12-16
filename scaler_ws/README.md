@@ -2,9 +2,9 @@
 
 Workspace de **ROS 2 Jazzy + Gazebo Harmonic** (`gz_ros2_control` + `ros_gz_bridge`) para el robot **Scaler** (hexápodo saltarín con ESP32 y micro-ROS).
 
-Permite trabajar en dos modos con la misma descripción URDF y los mismos topics `/scaler/*` que [`scaler_firmware`](../robotica/scaler_esp32_microros/scaler_firmware):
-1. **Simulación física completa (`mode:=sim`)**: Gazebo simula el contacto de las patas hexápodas, el salto balístico con las gomas de látex, la IMU y los 2 sensores ToF VL53L0X, publicando exactamente los mismos 7 topics `/scaler/*` que la ESP32.
-2. **Gemelo Digital en vivo (`mode:=twin`)**: Se conecta directamente a los topics `/scaler/*` publicados por la ESP32 real a través del `micro_ros_agent` y replica en tiempo real sus articulaciones, cinemática cerrada de 6 barras y orientación 3D en Gazebo y RViz2.
+Permite lanzar **por un lado la simulación** en Gazebo + RViz2 (`simulation.launch.py`) y **en paralelo, en otra terminal**, lanzar bien **la prueba** (`demo_test.launch.py` / `scaler_test_jump` / `scaler_cli`) o bien **la ESP32 real** con [`scaler_firmware`](../robotica/scaler_esp32_microros/scaler_firmware) (`micro_ros_agent`):
+1. **Con la prueba o CLI en paralelo (sin ESP32 conectada)**: Gazebo simula el contacto de las patas hexápodas, el salto balístico con las gomas de látex, la IMU y los 2 sensores ToF VL53L0X, publicando exactamente los mismos 7 topics `/scaler/*` que la ESP32.
+2. **Con la ESP32 real en paralelo (`mode:=auto` por defecto, o `mode:=twin`)**: Detecta automáticamente los topics `/scaler/*` publicados por la ESP32 a través del `micro_ros_agent`, silencia la telemetría simulada para no interferir y replica en tiempo real sus articulaciones, cinemática cerrada de 6 barras y salto en Gazebo y RViz2.
 
 ---
 
@@ -46,11 +46,11 @@ source install/setup.bash
 
 ---
 
-## 3. Cómo lanzar cada modo
+## 3. Cómo lanzar en paralelo (Simulación + Prueba o ESP32)
 
-### Caso A — Simulación física completa todo en uno (Gazebo + RViz2 + Controladores + Firmware virtual)
+### Paso 1 (Terminal 1) — Lanzar únicamente la simulación (Gazebo + RViz2 + Controladores)
 
-Lanza todo el sistema con un solo comando:
+Abre una terminal para dejar corriendo el entorno de simulación (sin arrancar ninguna prueba automática):
 
 ```bash
 # Mundo por defecto: escalera del Lab III (peldaño de 181 mm)
@@ -59,22 +59,34 @@ ros2 launch scaler_bringup simulation.launch.py
 
 Variantes útiles con argumentos:
 ```bash
-# Arrancar directamente la misión autónoma sin esperar a pulsar el botón virtual:
-ros2 launch scaler_bringup simulation.launch.py auto_start:=true
+# Mundo vacío (suelo plano para pruebas de locomoción y salto libre):
+ros2 launch scaler_bringup simulation.launch.py world:=empty
 
 # Mundo con obstáculo lateral frente al ToF izquierdo (prueba AVOID + ALIGN + Salto):
 ros2 launch scaler_bringup simulation.launch.py world:=stairs_obstacle
-
-# Mundo vacío (suelo plano para pruebas de locomoción y salto libre):
-ros2 launch scaler_bringup simulation.launch.py world:=empty
 
 # Sin interfaz gráfica de Gazebo (headless) o sin RViz2:
 ros2 launch scaler_bringup simulation.launch.py gui:=false rviz:=false
 ```
 
-#### Controlar el robot en simulación (en una 2ª terminal)
+### Paso 2 (Terminal 2, en paralelo) — Lanzar la prueba, la ESP32 o la CLI
 
-**Opción 1 — Consola interactiva `scaler_cli` (recomendada):**
+Con `simulation.launch.py` ya abierto en la Terminal 1, elige qué lanzar en paralelo en una 2ª terminal:
+
+**Opción 1 — Lanzar la prueba automática en paralelo (2 s avance → parada → salto + impresión IMU y ToF):**
+```bash
+ros2 launch scaler_bringup demo_test.launch.py
+# (equivalente a: ros2 run scaler_twin scaler_test_jump)
+```
+*(No vuelve a abrir Gazebo: se conecta a la simulación activa, recarga el cabrestante si hace falta, avanza 2 s, aparca patas, salta, imprime IMU/ToF y termina).*
+
+**Opción 2 — Conectar la ESP32 real en paralelo (`micro_ros_agent`):**
+```bash
+ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
+```
+*(Al encender la ESP32 con `scaler_firmware`, `scaler_sim_node` detecta automáticamente sus publicaciones en `/scaler/*`, silencia los sensores simulados y mueve el gemelo digital en Gazebo y RViz2 en tiempo real).*
+
+**Opción 3 — Consola interactiva `scaler_cli`:**
 ```bash
 ros2 run scaler_twin scaler_cli
 ```
@@ -85,25 +97,14 @@ Comandos disponibles dentro de `scaler>`:
 - `park`: aparca las manivelas en posición de salto (`0 rad`, patas recogidas sobre los patines).
 - `fire`: acciona el servo SG90 (`+35°`), libera el gancho y dispara el salto.
 - `load`: activa el cabrestante para volver a tensar y enganchar el carro en `0.0 m`.
-- `status`: muestra en pantalla toda la telemetría actual de `/scaler/*` (estado de misión y salto, lecturas ToF en mm, ángulos IMU, odometría y joints).
-- `help` / `quit`.
+- `status`: muestra en pantalla toda la telemetría actual de `/scaler/*` (funciona tanto con simulación como con la ESP32 real).
+- `help` / quit.
 
-**Opción 2 — Teleoperación con teclado estándar (`cmd_vel`):**
+**Opción 4 — Teleoperación con teclado estándar (`cmd_vel`) o comandos por topic:**
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard
-```
 
-**Opción 3 — Nodo de prueba automática (2 s avance → parada → salto + impresión IMU y ToF):**
-```bash
-# Si ya tienes Gazebo abierto en otra terminal:
-ros2 run scaler_twin scaler_test_jump
-
-# O para lanzar Gazebo + RViz2 + la prueba automática todo de golpe en un solo comando:
-ros2 launch scaler_bringup demo_test.launch.py
-```
-
-**Opción 4 — Enviar comandos directos por topic sin abrir la CLI:**
-```bash
+# O comandos puntuales:
 ros2 topic pub --once /scaler/sim/cmd std_msgs/msg/String "{data: 'button'}"
 ros2 topic pub --once /scaler/sim/cmd std_msgs/msg/String "{data: 'park'}"
 ros2 topic pub --once /scaler/sim/cmd std_msgs/msg/String "{data: 'fire'}"
