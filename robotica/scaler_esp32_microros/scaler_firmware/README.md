@@ -13,22 +13,26 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
 
 | Conexión | GPIO |
 |---|---|
-| TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | 21 / 26 / 27 |
+| TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | **14** / 26 / 27 |
 | TB6612FNG_1, N20_2 derecho: PWMB / BIN1 / BIN2 | 18 / 19 / 23 |
 | TB6612FNG_2, winch JGA25-370: PWMA / AIN1 / AIN2 | 4 / 5 / 2 |
 | Encoder N20_1: A / B | 32 / 33 |
-| Encoder N20_2: A / B | 14 / 15 |
+| Encoder N20_2: A / B | **35** / 15 |
 | Encoder JGA25-370: A / B | 36 / 39 |
 | SG90: señal | 13 |
-| I2C (2 ToF + MPU6050): SDA / SCL | **25** / 22 |
+| I2C (2 ToF + MPU6050): SDA / SCL | 21 / 22 |
 | XSHUT ToF 1 / ToF 2 | 16 / 17 |
 | KW12-3 (pull-up externo 4,7k) | 34 |
 | LED de estado | 12 |
 | Inicio / parada: botón BOOT de la placa | **0** |
 
-- **SDA** estaba en el 21 y el **botón** en el 23; ahora los usan PWMA y BIN2, por eso cambian.
+- El **botón** estaba en el 23, que ahora es BIN2; por eso se usa BOOT. GPIO25 queda libre.
 - Drivers: VCC y STBY a 3,3 V, VM a la batería, GND común. El canal B de TB6612FNG_2 va sin conectar.
-- GPIO36/39 no tienen pull-up interno: si el encoder del JGA es de colector abierto, necesita resistencias a 3,3 V.
+- GPIO34, 35, 36 y 39 no tienen pull-up interno. Pon 4,7k a 3,3 V en el 35 (encoder N20_2, fase A), y también en 36/39
+  si el encoder del JGA es de colector abierto. Alimenta los encoders a 3,3 V, nunca a 5 V.
+- Al arrancar, el ESP32 saca pulsos por GPIO14; el motor no gira porque AIN1/AIN2 están a nivel bajo.
+- `electronics/prueba_electronica` usa otros pines (PWMA en 25, encoder N20_2 A en 14): cámbialos antes de usar esa
+  prueba con este cableado.
 
 ### Comprobar los encoders (patas en el aire)
 1. Con duty positivo, `crank_l` y `crank_r` en `joint_states` deben **subir**. Si bajan, cambia `ENC_L_INVERT` /

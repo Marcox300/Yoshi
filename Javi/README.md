@@ -21,6 +21,7 @@ Mission: walk → the ToF finds the riser → stop ~180–210 mm from it → par
 |---|---|
 | `jordan.FCStd` | **The CAD** (FreeCAD 1.1). Top `Assembly` = `LauncherAssembly` + `BaseAssembly`. |
 | `docs/BOM.md` | What to print, buy and already have. |
+| `docs/CARRIAGE_ASSEMBLY.md` | Bench note: fitting the latex bands and the winch cord, with tests. |
 | `docs/BUDGET.md` | Weight and size: per-group masses, outline vs the 25 cm box, limits to respect. |
 | `sim/` | MuJoCo simulation built from the CAD: jump, walking, the full mission, size and mass checks. See `sim/README.md`. |
 | `stl/` | Print files, one per printed part (mm). Quantities and print settings in `docs/BOM.md`. |

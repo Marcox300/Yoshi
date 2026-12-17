@@ -11,7 +11,7 @@ namespace cfg {
 // ------------------------------------------------------------------ pines (tabla completa en README.md)
 // En los dos drivers VCC y STBY van a 3V3 (siempre habilitados) y VM a la bateria.
 // TB6612FNG_1: N20_1 izquierdo (canal A, AO1/AO2) y N20_2 derecho (canal B, BO1/BO2)
-constexpr gpio_num_t N20L_PWM = GPIO_NUM_21, N20L_IN1 = GPIO_NUM_26, N20L_IN2 = GPIO_NUM_27;
+constexpr gpio_num_t N20L_PWM = GPIO_NUM_14, N20L_IN1 = GPIO_NUM_26, N20L_IN2 = GPIO_NUM_27;
 constexpr gpio_num_t N20R_PWM = GPIO_NUM_18, N20R_IN1 = GPIO_NUM_19, N20R_IN2 = GPIO_NUM_23;
 // TB6612FNG_2: winch JGA25-370 (canal A, AO1/AO2). Canal B sin conectar.
 constexpr gpio_num_t WINCH_PWM = GPIO_NUM_4, WINCH_IN1 = GPIO_NUM_5, WINCH_IN2 = GPIO_NUM_2;
@@ -20,7 +20,7 @@ constexpr bool N20L_INVERT = false, N20R_INVERT = false, WINCH_INVERT = false;
 
 // Encoders de cuadratura (fases A y B, decodificados en x4). Con B = GPIO_NUM_NC cuenta un solo canal.
 constexpr gpio_num_t ENC_L_A = GPIO_NUM_32, ENC_L_B = GPIO_NUM_33;
-constexpr gpio_num_t ENC_R_A = GPIO_NUM_14, ENC_R_B = GPIO_NUM_15;
+constexpr gpio_num_t ENC_R_A = GPIO_NUM_35, ENC_R_B = GPIO_NUM_15;   // 35: solo entrada, pull-up externo a 3V3
 constexpr gpio_num_t ENC_W_A = GPIO_NUM_36, ENC_W_B = GPIO_NUM_39;   // winch; solo entrada, sin pull-up interno
 // Con duty + el encoder debe contar hacia arriba. Al invertir un motor se invierte tambien su encoder; si aun asi
 // cuenta al reves (fases A/B cruzadas), niega el valor. Con el signo mal, aparcar las patas no converge.   // MEDIR
@@ -40,8 +40,8 @@ constexpr gpio_num_t LED_PIN = GPIO_NUM_12;
 // No mantenerlo pulsado al encender: el ESP32 entraria en modo de descarga.
 constexpr gpio_num_t START_PIN = GPIO_NUM_0;
 
-// SDA pasa de GPIO21 (ahora PWMA del N20_1) a GPIO25, que queda libre: hay que mover el cable de los 2 ToF y la IMU.
-constexpr gpio_num_t I2C_SDA = GPIO_NUM_25, I2C_SCL = GPIO_NUM_22;
+// Bus comun de los 2 ToF y la IMU. GPIO25 queda libre.
+constexpr gpio_num_t I2C_SDA = GPIO_NUM_21, I2C_SCL = GPIO_NUM_22;
 constexpr uint32_t I2C_HZ = 100000;
 constexpr gpio_num_t TOF1_XSHUT = GPIO_NUM_16, TOF2_XSHUT = GPIO_NUM_17;
 constexpr uint8_t TOF1_ADDR = 0x30, TOF2_ADDR = 0x31;   // sensor 1 = izquierdo, sensor 2 = derecho // MEDIR

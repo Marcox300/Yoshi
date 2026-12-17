@@ -23,6 +23,7 @@ from the saved CAD (and removes the obsolete four-bar files).
 | `TopBridge` | 1 | 32.2 | 26 | **5 walls**, print lying flat. Rod bosses, hook pivot, mast screws, notch for the latch switch |
 | `topMast` | 1 | 14.2 | 11 | Pulley fork |
 | `motorSpool` | 1 | 1.8 | 2 | D-bore Ø4.2 / 3.7 across the flat (test 4.1–4.3) |
+| `bandPlug` | 2 | 1.0 | 1 | 100 % infill, upright. Joins the ends of each latex loop (+ spares) |
 | `servoBracket` | 1 | 4.4 | 3 | |
 | `hook` | 1 | 3.3 | 4 | **Print flat** so the band pull runs along the layers, not across them. Prints solid anyway |
 | `jumpFoot` | 1 | 16.3 | 13 | **5 walls** (solid strut sockets). Keep it light: it is shot with the bands. Rubber sole glued on |

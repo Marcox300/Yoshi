@@ -13,16 +13,20 @@ Electronic design and wiring for the robot, divided into the breadboard prototyp
 
 | Component | Signal / Function | ESP32 Pin |
 | :--- | :--- | :--- |
-| **`TB6612FNG_1` (`N20_1` Motor - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D25` / `D26` / `D27` |
-| **`TB6612FNG_1` (`N20_2` Motor - Channel B)** | `PWMB` / `BIN1` / `BIN2` | `D14` / `D32` / `D33` |
-| **`TB6612FNG_2` (`JGA25-370` Winch - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D5` / `D18` / `D19` |
+| **`TB6612FNG_1` (`N20_1` Motor - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D14` / `D26` / `D27` |
+| **`TB6612FNG_1` (`N20_2` Motor - Channel B)** | `PWMB` / `BIN1` / `BIN2` | `D18` / `D19` / `D23` |
+| **`TB6612FNG_2` (`JGA25-370` Winch - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D4` / `D5` / `D2` |
+| **Encoder `N20_1`** | Phase A / B | `D32` / `D33` |
+| **Encoder `N20_2`** | Phase A / B (`D35` needs an external 4.7 kΩ pull-up to 3.3 V) | `D35` / `D15` |
+| **Encoder `JGA25-370`** | Phase A / B (input only, no internal pull-up) | `D36` (`VP`) / `D39` (`VN`) |
 | **`SG90` Servo** | PWM Signal | `D13` |
 | **I2C Bus (`VL53L0X` ×2 & `MPU6050`)** | `SDA` / `SCL` | `D21` / `D22` |
 | **`VL53L0X` Sensors (Boot Control)** | `XSHUT` (Sensor 1 / Sensor 2) | `RX2` (`GPIO16`) / `TX2` (`GPIO17`) |
 | **`KW10` (`KW12-3`) Microswitch** | Limit switch signal (input only) | `D34` |
 | **Status LED** | Digital output (with 330 Ω resistor) | `D12` |
+| **Start / stop button** | On-board `BOOT` button | `GPIO0` |
 
-*(Note: Check the KiCad/Fritzing schematic for the exact encoder pin assignments if reading them via hardware interrupts).*
+*(This table matches `scaler_firmware/include/scaler/config.hpp`. The KiCad board still has `N20_1` `PWMA` on `D25`, `N20_2` encoder phase A on `D14` and the latch switch on `D35`.)*
 
 ## Power Architecture (3 Voltage Rails)
 
