@@ -6,17 +6,49 @@ saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 ## Antes de compilar
 1. Copia `vl53l0x.h` a `include/` y `vl53l0x.c` a `src/` (de `electronics/prueba_electronica/main/`).
 2. `idf.py set-target esp32` y `idf.py menuconfig` -> micro-ROS Settings (WiFi, IP del agente, puerto 8888).
-3. Ajusta `include/scaler/config.hpp` (líneas `// MEDIR`): pines de los encoders ópticos, pulsos/vuelta, tiempos del winch, ángulos del servo.
+3. Ajusta `include/scaler/config.hpp` (líneas `// MEDIR`): pulsos/vuelta y signo de los encoders, tiempos del winch, ángulos del servo.
+
+## Pines
+Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una salida en 34-39, no compila.
+
+| Conexión | GPIO |
+|---|---|
+| TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | 21 / 26 / 27 |
+| TB6612FNG_1, N20_2 derecho: PWMB / BIN1 / BIN2 | 18 / 19 / 23 |
+| TB6612FNG_2, winch JGA25-370: PWMA / AIN1 / AIN2 | 4 / 5 / 2 |
+| Encoder N20_1: A / B | 32 / 33 |
+| Encoder N20_2: A / B | 14 / 15 |
+| Encoder JGA25-370: A / B | 36 / 39 |
+| SG90: señal | 13 |
+| I2C (2 ToF + MPU6050): SDA / SCL | **25** / 22 |
+| XSHUT ToF 1 / ToF 2 | 16 / 17 |
+| KW12-3 (pull-up externo 4,7k) | 34 |
+| LED de estado | 12 |
+| Inicio / parada: botón BOOT de la placa | **0** |
+
+- **SDA** estaba en el 21 y el **botón** en el 23; ahora los usan PWMA y BIN2, por eso cambian.
+- Drivers: VCC y STBY a 3,3 V, VM a la batería, GND común. El canal B de TB6612FNG_2 va sin conectar.
+- GPIO36/39 no tienen pull-up interno: si el encoder del JGA es de colector abierto, necesita resistencias a 3,3 V.
+
+### Comprobar los encoders (patas en el aire)
+1. Con duty positivo, `crank_l` y `crank_r` en `joint_states` deben **subir**. Si bajan, cambia `ENC_L_INVERT` /
+   `ENC_R_INVERT`: con el signo mal, aparcar las patas no converge y la misión acaba en ERROR.
+2. Una vuelta de manivela debe sumar 6,28 rad. Si no, corrige `ENC_PULSES_PER_MOTOR_REV` o `N20_GEAR_RATIO`
+   (los valores actuales, 7 y 298, son estimaciones).
 
 ## Uso
-- Boton en GPIO 23 (a GND; `START_PIN` en config). Pulsar en IDLE inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia.
-- Winch sin encoder: `WINCH_USE_SWITCH=true` tensa hasta el click del KW12-3 (con timeout); `false` tensa `WINCH_LOAD_FIXED_MS`. En ambos casos se afloja `WINCH_SLACK_MS`. Calcula estos tiempos a mano en banco.
+- Boton BOOT de la placa (GPIO 0; `START_PIN` en config). No lo mantengas pulsado al encender. Pulsar en IDLE inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia.
+- Winch por tiempo + microswitch: `WINCH_USE_SWITCH=true` tensa hasta el click del KW12-3 (con timeout); `false` tensa `WINCH_LOAD_FIXED_MS`. En ambos casos se afloja `WINCH_SLACK_MS`. Calcula estos tiempos a mano en banco. Su encoder no controla nada todavía: el log `jump` muestra los ticks de cada fase para calibrar.
 - Para tu propio control desde main: `robot.autoMission = false`.
+
+- Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.
+  Si no encaja con un muro plano, lo rodea (SIDESTEP: gira 90 grados, avanza 22 cm, vuelve al rumbo) y se acerca otra
+  vez; a la cuarta, ERROR. Los 22 cm salen de los encoders: calibra antes su escala. `VERIFY_STAIRS=false` lo desactiva.
 
 ## Topics (/scaler)
 imu/data, range/left, range/right, joint_states (crank_l, crank_r, carriage*, latch_servo), odom, mission/state, jump/state.
 (*carriage es una estimación por estado/tiempo: no hay sensor)
 
 ## Estados (Int8)
-mission: 0 INIT, 1 IDLE, 2 APPROACH, 3 AVOID, 4 ALIGN, 5 PARK, 6 ARM, 7 FIRE, 8 FLIGHT, 9 LAND_CHECK, 10 REWIND, 11 DONE, 12 ERROR
+mission: 0 INIT, 1 IDLE, 2 APPROACH, 3 AVOID, 4 ALIGN, 5 PARK, 6 ARM, 7 FIRE, 8 FLIGHT, 9 LAND_CHECK, 10 REWIND, 11 DONE, 12 ERROR, 13 SCAN, 14 SIDESTEP
 jump: 0 UNKNOWN, 1 LOADING, 2 SLACKING, 3 READY, 4 FIRING, 5 AIRBORNE, 6 FAULT

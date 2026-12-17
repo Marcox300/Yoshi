@@ -10,7 +10,7 @@ void Robot::begin()
     Motor::initTimer();
     Servo::initTimer();
     mL.begin(); mR.begin(); winch.begin();
-    encL.begin(); encR.begin();
+    encL.begin(); encR.begin(); encW.begin();
     servo.begin();
     latch.begin();
     startBtn.begin();

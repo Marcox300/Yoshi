@@ -26,11 +26,105 @@ void Mission::go(MissionState s)
     entry_ = true;
 }
 
+bool Mission::turnToYaw(float target)
+{
+    float e = wrapPi(target - att_.yaw());
+    if (std::fabs(e) < cfg::YAW_TOL_RAD) {
+        drive_.stop();
+        return true;
+    }
+    float w = std::clamp(cfg::YAW_TURN_KP * std::fabs(e), cfg::YAW_TURN_MIN, cfg::YAW_TURN_MAX);
+    drive_.drive(0, e > 0 ? w : -w);
+    return false;
+}
+
+bool Mission::scanMatches(float a, const ObstacleInfo& ob) const
+{
+    float m = (scanM0_ + cfg::TOF_X_MM) / std::max(std::cos(a), 0.3f) - cfg::TOF_X_MM;
+    float dl = 0.5f * cfg::TOF_SEPARATION_MM * std::tan(a);
+    return std::fabs(ob.distLeft - (m + dl)) < cfg::SCAN_TOL_MM &&
+           std::fabs(ob.distRight - (m - dl)) < cfg::SCAN_TOL_MM;
+}
+
+// Mide a +25, -25 y 0 grados. Las tres medidas deben encajar con un muro plano a la distancia inicial.
+void Mission::updateScan(bool entry, const ObstacleInfo& ob)
+{
+    if (entry) {
+        scanYaw_ = att_.yaw();
+        scanM0_ = 0.5f * (ob.distLeft + ob.distRight);
+        scanOk_ = true;
+        phase_ = settle_ = 0;
+    }
+    if (t_ > cfg::SCAN_TIMEOUT_S) { go(MissionState::ERROR); return; }
+
+    static constexpr float OFFSET[3] = {cfg::SCAN_ANGLE_RAD, -cfg::SCAN_ANGLE_RAD, 0.0f};
+    if (!turnToYaw(scanYaw_ + OFFSET[phase_])) { settle_ = 0; return; }
+    if (++settle_ < cfg::SCAN_SETTLE_CYCLES) return;
+    settle_ = 0;
+
+    float a = wrapPi(att_.yaw() - scanYaw_);
+    bool ok = scanMatches(a, ob);
+    ESP_LOGI(TAG, "SCAN %+.0f deg: L/R = %.0f/%.0f mm (m0 %.0f) %s", a * 57.29578f, ob.distLeft, ob.distRight,
+             scanM0_, ok ? "encaja" : "NO encaja");
+    if (!ok) scanOk_ = false;
+    if (phase_ < 2) scanM_[phase_] = 0.5f * (ob.distLeft + ob.distRight);
+    if (++phase_ < 3) return;
+
+    if (scanOk_) {
+        go(MissionState::PARK);
+    } else if (++sidesteps_ > cfg::MAX_SIDESTEPS) {
+        ESP_LOGE(TAG, "demasiados obstaculos");
+        go(MissionState::ERROR);
+    } else {
+        sideHeading_ = scanYaw_;
+        sideDir_ = scanM_[0] >= scanM_[1] ? 1 : -1;      // hacia el lado mas libre (+1 = izquierda)
+        go(MissionState::SIDESTEP);
+    }
+}
+
+// Gira 90 grados, avanza SIDESTEP_DIST_M y recupera el rumbo original.
+void Mission::updateSidestep(bool entry, float dt, const ObstacleInfo& ob, const Pose2D& pose)
+{
+    if (entry) {
+        phase_ = settle_ = 0;
+        t2_ = 0;
+        drive_.holdPhase(true);
+    }
+    t2_ += dt;
+    if (t2_ > cfg::SIDESTEP_PHASE_TIMEOUT_S) { go(MissionState::ERROR); return; }
+
+    float sideYaw = sideHeading_ + sideDir_ * cfg::SIDESTEP_TURN_RAD;
+    if (phase_ == 1) {                                   // avanzar de lado
+        bool tooLong = t2_ > cfg::SIDESTEP_MAX_WALK_S;
+        if (tooLong) ESP_LOGW(TAG, "SIDESTEP por tiempo: revisa la escala de los encoders");
+        if (tooLong || ob.blocked || std::hypot(pose.x - sideX0_, pose.y - sideY0_) >= cfg::SIDESTEP_DIST_M) {
+            drive_.stop();
+            phase_ = 2;
+            settle_ = 0;
+            t2_ = 0;
+        } else {
+            drive_.drive(cfg::CRUISE, std::clamp(cfg::YAW_HOLD_KP * wrapPi(sideYaw - att_.yaw()),
+                                                 -cfg::YAW_HOLD_MAX, cfg::YAW_HOLD_MAX));
+        }
+        return;
+    }
+    if (!turnToYaw(phase_ == 0 ? sideYaw : sideHeading_)) { settle_ = 0; return; }
+    if (++settle_ < cfg::SIDESTEP_SETTLE_CYCLES) return;
+    if (phase_ == 0) {
+        phase_ = 1;
+        t2_ = 0;
+        sideX0_ = pose.x;
+        sideY0_ = pose.y;
+    } else {
+        go(MissionState::APPROACH);
+    }
+}
+
 void Mission::update(float dt)
 {
     if (pressReq_) {
         pressReq_ = false;
-        if (st_ == MissionState::IDLE) go(MissionState::APPROACH);
+        if (st_ == MissionState::IDLE) { sidesteps_ = 0; go(MissionState::APPROACH); }
         else if (st_ == MissionState::DONE || st_ == MissionState::ERROR) go(MissionState::INIT);
         else if (st_ != MissionState::INIT) { ESP_LOGW(TAG, "parada por boton"); go(MissionState::ERROR); }
     }
@@ -117,9 +211,17 @@ void Mission::update(float dt)
                 stable_ = 0;
             } else {
                 drive_.stop();
-                if (++stable_ >= cfg::ALIGN_STABLE_CYCLES) go(MissionState::PARK);
+                if (++stable_ >= cfg::ALIGN_STABLE_CYCLES) go(cfg::VERIFY_STAIRS ? MissionState::SCAN : MissionState::PARK);
             }
             if (t_ > cfg::ALIGN_TIMEOUT_S) go(MissionState::ERROR);
+            break;
+
+        case MissionState::SCAN:
+            updateScan(e, ob);
+            break;
+
+        case MissionState::SIDESTEP:
+            updateSidestep(e, dt, ob, s.odom);
             break;
 
         case MissionState::PARK:

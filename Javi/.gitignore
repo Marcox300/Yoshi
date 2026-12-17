@@ -7,3 +7,5 @@ __pycache__/
 sim/saltarin.xml
 sim/results/*.mp4
 sim/results/*.png
+ref/
+src/urdf_visualizer/

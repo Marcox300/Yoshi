@@ -5,12 +5,12 @@
 
 namespace scaler {
 
-// Encoder con PCNT. Con pinB = GPIO_NUM_NC (encoder optico de un canal) solo se cuentan pulsos y el
-// sentido lo da setDirection() (el que se ordena al motor). Con pinB se decodifica cuadratura x4.
-// update() hay que llamarlo periodicamente (lo hace DriveTrain a 100 Hz).
+// Encoder con PCNT. Con pinB se decodifica cuadratura x4 (invert cambia el signo). Con pinB = GPIO_NUM_NC
+// (un canal) solo se cuentan pulsos y el sentido lo da setDirection() (el que se ordena al motor).
+// update() hay que llamarlo periodicamente (lo hacen DriveTrain y JumpMechanism a 100 Hz).
 class Encoder {
 public:
-    Encoder(gpio_num_t a, gpio_num_t b, float ticksPerRev);
+    Encoder(gpio_num_t a, gpio_num_t b, float ticksPerRev, bool invert = false);
     void begin();
     void update();
     void setDirection(int dir) { dir_ = dir >= 0 ? 1 : -1; }   // solo un canal
@@ -21,7 +21,7 @@ public:
 private:
     gpio_num_t a_, b_;
     float ticksPerRev_;
-    bool quad_;
+    bool quad_, invert_;
     pcnt_unit_handle_t unit_ = nullptr;
     int last_ = 0;
     int dir_ = 1;

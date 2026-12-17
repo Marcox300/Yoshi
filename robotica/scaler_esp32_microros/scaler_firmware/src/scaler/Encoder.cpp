@@ -5,8 +5,8 @@ namespace scaler {
 
 static constexpr int PCNT_LIMIT = 10000;
 
-Encoder::Encoder(gpio_num_t a, gpio_num_t b, float ticksPerRev)
-    : a_(a), b_(b), ticksPerRev_(ticksPerRev), quad_(b != GPIO_NUM_NC) {}
+Encoder::Encoder(gpio_num_t a, gpio_num_t b, float ticksPerRev, bool invert)
+    : a_(a), b_(b), ticksPerRev_(ticksPerRev), quad_(b != GPIO_NUM_NC), invert_(invert) {}
 
 void Encoder::begin()
 {
@@ -58,7 +58,7 @@ void Encoder::update()
     if (pcnt_unit_get_count(unit_, &c) != ESP_OK) return;
     int d = c - last_;
     last_ = c;
-    if (quad_) ticks_ += d;
+    if (quad_) ticks_ += invert_ ? -d : d;
     else ticks_ += (d < 0 ? -d : d) * dir_;
 }
 

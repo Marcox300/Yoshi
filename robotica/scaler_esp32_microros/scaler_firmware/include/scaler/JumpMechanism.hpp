@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include "scaler/Encoder.hpp"
 #include "scaler/LimitSwitch.hpp"
 #include "scaler/Motor.hpp"
 #include "scaler/Servo.hpp"
@@ -7,13 +8,14 @@
 
 namespace scaler {
 
-// Winch JGA25 SIN encoder: se tensa hasta que el microswitch dispara (con timeout, nunca se calan),
-// se afloja un tiempo fijo para que el carro caiga sobre el gancho, y el SG90 lo mantiene.
+// Winch JGA25: se tensa hasta que el microswitch dispara (con timeout, nunca se calan),
+// se afloja un tiempo fijo para que el carro caiga sobre el gancho, y el SG90 lo suelta.
+// El encoder del winch no interviene en el control: los ticks de cada fase salen en el log para calibrar.
 //   UNKNOWN -> LOADING -> SLACKING -> READY -> FIRING -> AIRBORNE -> (requestLoad) LOADING ...
 // El switch clica al pasar el carro del gancho y se suelta al asentarse: READY exige switch suelto.
 class JumpMechanism {
 public:
-    JumpMechanism(Motor& winch, Servo& latch, LimitSwitch& sw);
+    JumpMechanism(Motor& winch, Encoder& enc, Servo& latch, LimitSwitch& sw);
     void begin();
     void requestLoad();
     void requestFire();            // solo desde READY
@@ -29,10 +31,12 @@ private:
     void go(JumpState s);
     uint32_t msIn() const;
     Motor& winch_;
+    Encoder& enc_;
     Servo& servo_;
     LimitSwitch& sw_;
     JumpState st_ = JumpState::UNKNOWN;
     uint32_t t0_ = 0;
+    int32_t ticks0_ = 0;           // encoder del winch al entrar en el estado
     int retries_ = 0;
 };
 

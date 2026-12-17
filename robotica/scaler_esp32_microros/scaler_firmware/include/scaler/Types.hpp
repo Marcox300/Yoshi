@@ -18,7 +18,8 @@ struct Pose2D {             // metros y radianes
 enum class JumpState : int8_t { UNKNOWN = 0, LOADING, SLACKING, READY, FIRING, AIRBORNE, FAULT };
 
 enum class MissionState : int8_t {
-    INIT = 0, IDLE, APPROACH, AVOID, ALIGN, PARK, ARM, FIRE, FLIGHT, LAND_CHECK, REWIND, DONE, ERROR
+    INIT = 0, IDLE, APPROACH, AVOID, ALIGN, PARK, ARM, FIRE, FLIGHT, LAND_CHECK, REWIND, DONE, ERROR,
+    SCAN, SIDESTEP      // 13 y 14, al final para no mover los numeros que ya usa scaler_ws
 };
 
 }  // namespace scaler
