@@ -17,6 +17,10 @@
 //
 // 3. Implements the exact autonomous stair-climbing mission of scaler_firmware (Mission.cpp)
 //    plus manual CLI (/scaler/sim/cmd) and Twist teleop (/cmd_vel).
+//
+// 4. SIMULATION-ONLY extension: after ALIGN the robot verifies that the obstacle is really a flat
+//    wall (stairs) by rotating in place (SCAN). If the ToF readings are not coherent with a flat
+//    wall, it sidesteps (SIDESTEP) and approaches again.
 
 #include <algorithm>
 #include <cmath>
@@ -90,6 +94,17 @@ constexpr double WINCH_SLACK_S = 0.40;
 constexpr double WINCH_SETTLE_S = 0.25;
 constexpr double CARRIAGE_STROKE_M = 0.081;
 constexpr double LAND_MAX_TILT_DEG = 35.0;
+
+// ---- Stair verification (SCAN) & sidestep (SIDESTEP): simulation only ----
+constexpr double SCAN_ANGLE_RAD = 25.0 * 3.141592653589793 / 180.0;
+constexpr double SCAN_YAW_TOL_RAD = 0.05;
+constexpr int SCAN_SETTLE_CYCLES = 20;        // 0.4 s parado antes de medir (50 Hz)
+constexpr double SCAN_TOL_MM = 35.0;
+constexpr double TOF_X_MM = 71.5;             // posicion x de los ToF respecto a base_link
+constexpr double SCAN_TIMEOUT_S = 40.0;
+constexpr double SIDESTEP_TURN_RAD = 1.5707963267948966;
+constexpr double SIDESTEP_PHASE_TIMEOUT_S = 20.0;
+constexpr int MAX_SIDESTEPS = 3;
 }  // namespace cfg
 
 struct ObstacleInfo
@@ -112,6 +127,8 @@ public:
     stairs_expected_ = declare_parameter<bool>("stairs_expected", true);
     auto_esp32_mirror_ = declare_parameter<bool>("auto_esp32_mirror", true);
     band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
+    verify_stairs_ = declare_parameter<bool>("verify_stairs", true);
+    sidestep_dist_m_ = declare_parameter<double>("sidestep_dist_m", 0.22);
 
     // Internal Gazebo actuators
     mech_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
@@ -264,7 +281,8 @@ public:
 
     RCLCPP_INFO(
       get_logger(),
-      "scaler_sim_node started: publishing /scaler/* telemetry & driving Gazebo physics");
+      "scaler_sim_node started: publishing /scaler/* telemetry & driving Gazebo physics "
+      "(verify_stairs=%d)", verify_stairs_);
   }
 
 private:
@@ -381,6 +399,30 @@ private:
       return std::clamp(e / 0.10, -1.0, 1.0) * cfg::PARK_DUTY;
     }
     return cfg::PARK_DUTY;
+  }
+
+  // Gira en sitio hasta el yaw absoluto 'target'. Devuelve true cuando esta dentro de la tolerancia.
+  bool turn_to_yaw(double target, double tol)
+  {
+    const double e = wrap_pi(target - yaw_);
+    if (std::fabs(e) < tol) {
+      drive_stop();
+      return true;
+    }
+    const double mag = std::clamp(2.0 * std::fabs(e), 0.25, 0.5);
+    drive_vw(0.0, e > 0.0 ? mag : -mag);
+    return false;
+  }
+
+  // Comprueba si las lecturas ToF son coherentes con un muro plano visto con el robot girado 'a' rad.
+  bool scan_matches(double a, const ObstacleInfo & ob) const
+  {
+    const double W = scan_m0_mm_ + cfg::TOF_X_MM;
+    const double ca = std::max(std::cos(a), 0.3);
+    const double m_exp = W / ca - cfg::TOF_X_MM;
+    const double dl = 0.5 * cfg::TOF_SEPARATION_MM * std::tan(a);
+    return std::fabs(ob.dist_left - (m_exp + dl)) < cfg::SCAN_TOL_MM &&
+           std::fabs(ob.dist_right - (m_exp - dl)) < cfg::SCAN_TOL_MM;
   }
 
   void update_drivetrain(double dt)
@@ -575,6 +617,7 @@ private:
     if (press_req_) {
       press_req_ = false;
       if (mission_state_ == MissionState::IDLE) {
+        sidestep_count_ = 0;
         set_mission_state(MissionState::APPROACH);
       } else if (mission_state_ == MissionState::DONE ||
         mission_state_ == MissionState::ERROR)
@@ -708,13 +751,120 @@ private:
         } else {
           drive_stop();
           if (++align_stable_ >= cfg::ALIGN_STABLE_CYCLES) {
-            set_mission_state(MissionState::PARK);
+            set_mission_state(verify_stairs_ ? MissionState::SCAN : MissionState::PARK);
           }
         }
         if (mission_t_ > cfg::ALIGN_TIMEOUT_S) {
           set_mission_state(MissionState::ERROR);
         }
         break;
+
+      case MissionState::SCAN: {
+        if (entry) {
+          drive_stop();
+          scan_ref_yaw_ = yaw_;
+          scan_phase_ = 0;
+          scan_settle_ = 0;
+          scan_ok_ = true;
+          scan_m0_mm_ = 0.5 * (ob.dist_left + ob.dist_right);
+          scan_m_[0] = scan_m_[1] = cfg::TOF_MAX_MM;
+          RCLCPP_INFO(
+            get_logger(),
+            "SCAN: verificando si el obstaculo es una pared plana (m0=%.0f mm)", scan_m0_mm_);
+        }
+        if (mission_t_ > cfg::SCAN_TIMEOUT_S) {
+          set_mission_state(MissionState::ERROR);
+          break;
+        }
+        const double offsets[3] = {cfg::SCAN_ANGLE_RAD, -cfg::SCAN_ANGLE_RAD, 0.0};
+        if (!turn_to_yaw(scan_ref_yaw_ + offsets[scan_phase_], cfg::SCAN_YAW_TOL_RAD)) {
+          scan_settle_ = 0;
+        } else if (++scan_settle_ >= cfg::SCAN_SETTLE_CYCLES) {
+          scan_settle_ = 0;
+          const double a = wrap_pi(yaw_ - scan_ref_yaw_);
+          if (scan_phase_ < 2) {
+            scan_m_[scan_phase_] = 0.5 * (ob.dist_left + ob.dist_right);
+          }
+          if (!scan_matches(a, ob)) {
+            RCLCPP_WARN(
+              get_logger(), "SCAN: a %+.1f deg L/R=%.0f/%.0f mm no encaja con un muro plano",
+              a * 57.29578, ob.dist_left, ob.dist_right);
+            scan_ok_ = false;
+          }
+          if (++scan_phase_ >= 3) {
+            if (scan_ok_) {
+              RCLCPP_INFO(get_logger(), "SCAN: pared plana confirmada -> escalera");
+              set_mission_state(MissionState::PARK);
+            } else if (++sidestep_count_ > cfg::MAX_SIDESTEPS) {
+              RCLCPP_ERROR(get_logger(), "SCAN: demasiados obstaculos, abortando");
+              set_mission_state(MissionState::ERROR);
+            } else {
+              side_heading_ = scan_ref_yaw_;
+              sidestep_dir_ = (scan_m_[0] >= scan_m_[1]) ? 1.0 : -1.0;  // lado mas libre
+              RCLCPP_WARN(
+                get_logger(), "SCAN: obstaculo (no escalera) -> esquivando por la %s",
+                sidestep_dir_ > 0 ? "izquierda" : "derecha");
+              set_mission_state(MissionState::SIDESTEP);
+            }
+          }
+        }
+        break;
+      }
+
+      case MissionState::SIDESTEP: {
+        if (entry) {
+          side_phase_ = 0;
+          side_settle_ = 0;
+          side_t_ = 0.0;
+          hold_phase_ = true;
+        }
+        side_t_ += dt;
+        if (side_t_ > cfg::SIDESTEP_PHASE_TIMEOUT_S) {
+          set_mission_state(MissionState::ERROR);
+          break;
+        }
+        const double side_yaw = side_heading_ + sidestep_dir_ * cfg::SIDESTEP_TURN_RAD;
+        switch (side_phase_) {
+          case 0:  // girar 90 grados hacia el lado libre
+            if (!turn_to_yaw(side_yaw, cfg::SCAN_YAW_TOL_RAD)) {
+              side_settle_ = 0;
+            } else if (++side_settle_ >= 10) {
+              side_phase_ = 1;
+              side_t_ = 0.0;
+              side_x0_ = latest_odom_.pose.pose.position.x;
+              side_y0_ = latest_odom_.pose.pose.position.y;
+            }
+            break;
+          case 1: {  // avanzar lateralmente
+            const double traveled = std::hypot(
+              latest_odom_.pose.pose.position.x - side_x0_,
+              latest_odom_.pose.pose.position.y - side_y0_);
+            const bool done = (odom_ok_ && traveled >= sidestep_dist_m_) ||
+              (!odom_ok_ && side_t_ > sidestep_dist_m_ / 0.08) || ob.blocked;
+            if (done) {
+              drive_stop();
+              side_phase_ = 2;
+              side_t_ = 0.0;
+              side_settle_ = 0;
+            } else {
+              const double w = std::clamp(
+                cfg::YAW_HOLD_KP * wrap_pi(side_yaw - yaw_),
+                -cfg::YAW_HOLD_MAX, cfg::YAW_HOLD_MAX);
+              drive_vw(cfg::CRUISE, w);
+            }
+            break;
+          }
+          case 2:  // volver a ponerse de frente
+            if (!turn_to_yaw(side_heading_, cfg::SCAN_YAW_TOL_RAD)) {
+              side_settle_ = 0;
+            } else if (++side_settle_ >= 10) {
+              RCLCPP_INFO(get_logger(), "SIDESTEP completado -> reaproximando a la escalera");
+              set_mission_state(MissionState::APPROACH);
+            }
+            break;
+        }
+        break;
+      }
 
       case MissionState::PARK:
         if (entry) {
@@ -1013,6 +1163,15 @@ private:
   bool press_req_{false};
   double band_scale_{1.0};
 
+  // Stair verification (SCAN) & sidestep (SIDESTEP)
+  bool verify_stairs_{true};
+  double sidestep_dist_m_{0.22};
+  double scan_ref_yaw_{0.0}, scan_m0_mm_{0.0}, scan_m_[2]{0.0, 0.0};
+  int scan_phase_{0}, scan_settle_{0};
+  bool scan_ok_{true};
+  int sidestep_count_{0}, side_phase_{0}, side_settle_{0};
+  double sidestep_dir_{1.0}, side_heading_{0.0}, side_t_{0.0}, side_x0_{0.0}, side_y0_{0.0};
+
   // Sensor state
   bool joints_ok_{false};
   bool imu_ok_{false}, tof_l_ok_{false}, tof_r_ok_{false}, odom_ok_{false};
@@ -1022,7 +1181,7 @@ private:
   double roll_{0.0}, pitch_{0.0}, yaw_{0.0}, tilt_rad_{0.0};
   bool impact_latched_{false};
 
-  //Obstacle filter
+  // Obstacle filter
   bool tof_filter_init_{false};
   double fl_mm_{cfg::TOF_MAX_MM}, fr_mm_{cfg::TOF_MAX_MM};
 

@@ -16,16 +16,18 @@ enum class JumpState : int8_t {
 
 enum class MissionState : int8_t {
   INIT = 0, IDLE = 1, APPROACH = 2, AVOID = 3, ALIGN = 4, PARK = 5,
-  ARM = 6, FIRE = 7, FLIGHT = 8, LAND_CHECK = 9, REWIND = 10, DONE = 11, ERROR = 12
+  ARM = 6, FIRE = 7, FLIGHT = 8, LAND_CHECK = 9, REWIND = 10, DONE = 11, ERROR = 12,
+  SCAN = 13, SIDESTEP = 14   // solo simulacion (no existen en el firmware)
 };
 
 inline const char * mission_state_name(int8_t s)
 {
   static const char * NAMES[] = {
     "INIT", "IDLE", "APPROACH", "AVOID", "ALIGN", "PARK",
-    "ARM", "FIRE", "FLIGHT", "LAND_CHECK", "REWIND", "DONE", "ERROR"
+    "ARM", "FIRE", "FLIGHT", "LAND_CHECK", "REWIND", "DONE", "ERROR",
+    "SCAN", "SIDESTEP"
   };
-  return (s >= 0 && s <= 12) ? NAMES[s] : "INVALID";
+  return (s >= 0 && s <= 14) ? NAMES[s] : "INVALID";
 }
 
 inline const char * jump_state_name(int8_t s)

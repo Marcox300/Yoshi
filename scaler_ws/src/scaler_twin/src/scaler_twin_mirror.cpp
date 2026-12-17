@@ -8,6 +8,8 @@
 // Solves the full 16-DOF planar 6-bar hexapod + latch kinematics in real time, drives the
 // Gazebo ros2_control controllers, and broadcasts odom -> base_link TF for RViz2.
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -189,7 +191,7 @@ private:
     std_msgs::msg::Float64MultiArray cmd;
     cmd.data = {
       hl.crank, hl.mid, hl.conn, hl.rear, hl.front, hl.link_rear, hl.link_front,
-      hr.crank, hr.mid, hr.conn, hr.rear, hr.front, hl.link_rear, hr.link_front,
+      hr.crank, hr.mid, hr.conn, hr.rear, hr.front, hr.link_rear, hr.link_front,
       target_servo_, hook
     };
     mech_pub_->publish(cmd);
