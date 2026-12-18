@@ -1,27 +1,22 @@
 #!/usr/bin/python3
 """
-Control remoto por teclado (flechas) en ROS 2 para los 2 motores N20 de la ESP32 (micro-ROS + FreeRTOS).
+Control remoto por teclado en ROS 2 para los 4 motores de la ESP32 (micro-ROS + FreeRTOS):
+  - TB6612FNG_1 Canal A: N20_1 Izquierdo  (D21/D26/D27 | Enc D32/D33)
+  - TB6612FNG_1 Canal B: N20_2 Derecho    (D18/D19/D23 | Enc D14/D15)
+  - TB6612FNG_2 Canal A: JGA25-370 Winch  (D4/D5/D2    | Enc VP=36 / VN=39)
+  - Micro Servo SG90   : PWM 50 Hz        (D13)
 
 Publica:
-  - /cmd_vel     (geometry_msgs/msg/Twist): velocidad lineal (adelante/atras) y angular (rotar izq/der)
-  - /prueba/cmd  (std_msgs/msg/String):     comandos auxiliares (stop, brake, zero, inv1, inv2)
+  - /cmd_vel     (geometry_msgs/msg/Twist):
+      * linear.x  -> N20 avance/retroceso
+      * angular.z -> N20 giro izq/der
+      * linear.z  -> JGA25-370 recoger (+) / soltar (-)
+  - /prueba/cmd  (std_msgs/msg/String):
+      * stop, brake, wstop, wbrake, servo <0..180|off|+N|-N>, sweep, zero, inv1, inv2, inv3
 
 Escucha:
-  - /motores/telemetria (geometry_msgs/msg/Twist): PWM% actual, ticks y ticks/s de ambos encoders
-  - /prueba/log         (std_msgs/msg/String):     mensajes de estado y diagnostico de la ESP32
-
-Controles:
-  - Flecha Arriba    (o W) : Mover ADELANTE
-  - Flecha Abajo     (o S) : Mover ATRAS
-  - Flecha Izquierda (o A) : ROTAR IZQUIERDA
-  - Flecha Derecha   (o D) : ROTAR DERECHA
-  - Espacio                : PARAR (coast) inmediato
-  - B                      : FRENO ACTIVO (short brake en TB6612FNG)
-  - + / -                  : Subir / bajar velocidad (10% .. 100%)
-  - M                      : Cambiar modo Pulsacion (para al soltar) <-> Fijo/Crucero
-  - 1 / 2                  : Invertir sentido del Motor 1 (Izq) o Motor 2 (Der) en caliente
-  - Z                      : Poner encoders a 0
-  - Q / Ctrl+C             : Parar motores y salir
+  - /motores/telemetria (geometry_msgs/msg/Twist): PWM%, ticks, ticks/s y angulo SG90
+  - /prueba/log         (std_msgs/msg/String):     estado y telemetria I2C (ToF + MPU6050)
 
 Uso:
   1) En una terminal lanzar el agente micro-ROS:
@@ -55,6 +50,7 @@ from std_msgs.msg import String
 # Ventana de auto-parada al soltar la tecla en modo Pulsacion (supera el retardo inicial de repeticion de Ubuntu ~500 ms)
 HOLD_TIMEOUT_S = 0.65
 PUBLISH_HZ = 20.0
+SERVO_OFF_CODE = 999
 
 
 class TeleopMotoresNode(Node):
@@ -79,39 +75,117 @@ class TeleopMotoresNode(Node):
 
         self.lock = threading.Lock()
         self.speed_pct = 60
+        self.winch_speed_pct = 60
+
+        # Estado N20 (TB6612FNG_1)
         self.linear_dir = 0.0   # +1 adelante, -1 atras
         self.angular_dir = 0.0  # +1 rotar izq, -1 rotar der
+        self.last_n20_key_time = 0.0
+
+        # Estado JGA25-370 Winch (TB6612FNG_2)
+        self.winch_dir = 0.0    # +1 recoger, -1 soltar
+        self.last_winch_key_time = 0.0
+
+        # Estado objetivo local del SG90
+        self.servo_cmd_deg = 90
+
         self.action_label = "PARADO"
-        self.hold_mode = True   # True = para al soltar flecha, False = mantiene hasta Espacio
-        self.last_key_time = 0.0
-        self.sent_zero_after_timeout = True
+        self.hold_mode = True   # True = para al soltar tecla, False = mantiene hasta Espacio
 
         # Telemetria recibida de la ESP32
         self.esp_connected = False
         self.last_rx_time = 0.0
         self.ticks_izq = 0
         self.ticks_der = 0
+        self.ticks_winch = 0
         self.tps_izq = 0
         self.tps_der = 0
+        self.tps_winch = 0
+        self._rate_t0 = 0.0
+        self._rate_prev = (0, 0, 0)
+
         self.pwm_izq = 0
         self.pwm_der = 0
+        self.pwm_winch = 0
+        self.servo_rx_deg = 90
+        self.sensor_rx_time = 0.0
+        self.tof_izq_mm = -1
+        self.tof_der_mm = -1
+        self.imu_ok = False
+        self.accel_g = (0.0, 0.0, 0.0)
+        self.gyro_dps = (0.0, 0.0, 0.0)
+        self.imu_temp_c = 0.0
+        self.mag_ok = False
+        self.mag_ut = (0.0, 0.0, 0.0)
         self.logs = deque(maxlen=6)
 
         self.timer = self.create_timer(1.0 / PUBLISH_HZ, self.on_publish_tick)
 
     def cb_telemetria(self, msg: Twist):
+        now = time.monotonic()
+        t_l = int(round(msg.linear.x))
+        t_r = int(round(msg.linear.y))
+        t_w = int(round(msg.linear.z))
+        p_l = int(round(msg.angular.x))
+        p_r = int(round(msg.angular.y))
+
+        raw_z = int(round(msg.angular.z))
+        if raw_z >= 400:
+            s_deg = raw_z // 1000
+            p_w = (raw_z % 1000) - 500
+        else:
+            # Compatibilidad por si la ESP32 aun tiene el firmware antiguo de 2 motores
+            s_deg = self.servo_cmd_deg
+            p_w = 0
+
         with self.lock:
             self.esp_connected = True
-            self.last_rx_time = time.monotonic()
-            self.ticks_izq = int(round(msg.linear.x))
-            self.ticks_der = int(round(msg.linear.y))
-            self.tps_izq = int(round(msg.linear.z))
-            self.pwm_izq = int(round(msg.angular.x))
-            self.pwm_der = int(round(msg.angular.y))
-            self.tps_der = int(round(msg.angular.z))
+            self.last_rx_time = now
+            self.ticks_izq = t_l
+            self.ticks_der = t_r
+            self.ticks_winch = t_w
+            self.pwm_izq = p_l
+            self.pwm_der = p_r
+            self.pwm_winch = p_w
+            self.servo_rx_deg = s_deg
+            if 0 <= s_deg <= 180:
+                self.servo_cmd_deg = s_deg
+
+            if self._rate_t0 == 0.0:
+                self._rate_t0 = now
+                self._rate_prev = (t_l, t_r, t_w)
+            else:
+                dt = now - self._rate_t0
+                if dt >= 0.25:
+                    pl, pr, pw = self._rate_prev
+                    self.tps_izq = int(round((t_l - pl) / dt))
+                    self.tps_der = int(round((t_r - pr) / dt))
+                    self.tps_winch = int(round((t_w - pw) / dt))
+                    self._rate_t0 = now
+                    self._rate_prev = (t_l, t_r, t_w)
 
     def cb_log(self, msg: String):
         stamp = time.strftime("%H:%M:%S")
+        if msg.data.startswith("SENSORES|"):
+            try:
+                fields = dict(part.split("=", 1) for part in msg.data.split("|")[1:] if "=" in part)
+                with self.lock:
+                    self.sensor_rx_time = time.monotonic()
+                    self.tof_izq_mm = int(fields.get("tof_izq_mm", "-1"))
+                    self.tof_der_mm = int(fields.get("tof_der_mm", "-1"))
+                    self.imu_ok = fields.get("imu", fields.get("mpu", "0")) == "1"
+                    self.accel_g = tuple(float(fields.get(k, "0")) for k in ("ax", "ay", "az"))
+                    self.gyro_dps = tuple(float(fields.get(k, "0")) for k in ("gx", "gy", "gz"))
+                    self.imu_temp_c = float(fields.get("temp_c", "0"))
+                    self.mag_ok = fields.get("mag", "0") == "1"
+                    self.mag_ut = tuple(float(fields.get(k, "0")) for k in ("mx", "my", "mz"))
+                    self.esp_connected = True
+                    self.last_rx_time = self.sensor_rx_time
+            except (ValueError, TypeError):
+                with self.lock:
+                    self.logs.append(f"[{stamp}] Telemetria de sensores no válida")
+            return
+
         with self.lock:
             self.esp_connected = True
             self.last_rx_time = time.monotonic()
@@ -122,35 +196,81 @@ class TeleopMotoresNode(Node):
         msg.data = text
         self.pub_cmd.publish(msg)
 
-    def set_motion(self, lin_dir: float, ang_dir: float, label: str):
+    def _publish_current_twist_unlocked(self):
+        speed_n20 = self.speed_pct / 100.0
+        speed_w = self.winch_speed_pct / 100.0
+        twist = Twist()
+        twist.linear.x = float(self.linear_dir * speed_n20)
+        twist.angular.z = float(self.angular_dir * speed_n20)
+        twist.linear.z = float(self.winch_dir * speed_w)
+        return twist
+
+    def set_n20_motion(self, lin_dir: float, ang_dir: float, label: str):
         now = time.monotonic()
         with self.lock:
             self.linear_dir = lin_dir
             self.angular_dir = ang_dir
+            self.last_n20_key_time = now
             self.action_label = label
-            self.last_key_time = now
-            self.sent_zero_after_timeout = (lin_dir == 0.0 and ang_dir == 0.0)
-            speed = self.speed_pct / 100.0
-
-        twist = Twist()
-        twist.linear.x = float(lin_dir * speed)
-        twist.angular.z = float(ang_dir * speed)
+            twist = self._publish_current_twist_unlocked()
         self.pub_vel.publish(twist)
 
-    def stop_motors(self, brake: bool = False):
+    def set_winch_motion(self, w_dir: float, label: str):
+        now = time.monotonic()
+        with self.lock:
+            self.winch_dir = w_dir
+            self.last_winch_key_time = now
+            self.action_label = label
+            twist = self._publish_current_twist_unlocked()
+        self.pub_vel.publish(twist)
+
+    def brake_winch_only(self):
+        with self.lock:
+            self.winch_dir = 0.0
+            self.action_label = "FRENO WINCH JGA25"
+            twist = self._publish_current_twist_unlocked()
+        self.pub_vel.publish(twist)
+        self.send_aux_cmd("wbrake")
+
+    def set_servo_angle(self, deg: int):
+        deg = max(0, min(180, deg))
+        with self.lock:
+            self.servo_cmd_deg = deg
+            self.action_label = f"SG90 -> {deg}°"
+        self.send_aux_cmd(f"servo {deg}")
+
+    def step_servo_angle(self, delta: int):
+        with self.lock:
+            base = self.servo_cmd_deg if 0 <= self.servo_cmd_deg <= 180 else 90
+            deg = max(0, min(180, base + delta))
+            self.servo_cmd_deg = deg
+            self.action_label = f"SG90 -> {deg}°"
+        self.send_aux_cmd(f"servo {deg}")
+
+    def servo_off(self):
+        with self.lock:
+            self.action_label = "SG90 -> PWM LIBRE (off)"
+        self.send_aux_cmd("servo off")
+
+    def servo_sweep(self):
+        with self.lock:
+            self.action_label = "SG90 -> BARRIDO (0-90-180-90)"
+        self.send_aux_cmd("sweep")
+
+    def stop_all_dc(self, brake: bool = False):
         with self.lock:
             self.linear_dir = 0.0
             self.angular_dir = 0.0
-            self.action_label = "FRENO ACTIVO" if brake else "PARADO"
-            self.sent_zero_after_timeout = True
+            self.winch_dir = 0.0
+            self.action_label = "FRENO ACTIVO (3 DC)" if brake else "PARADO"
 
-        twist = Twist()
-        self.pub_vel.publish(twist)
+        self.pub_vel.publish(Twist())
         self.send_aux_cmd("brake" if brake else "stop")
 
     def change_speed(self, delta: int):
         with self.lock:
             self.speed_pct = max(10, min(100, self.speed_pct + delta))
+            self.winch_speed_pct = self.speed_pct
 
     def toggle_mode(self):
         with self.lock:
@@ -158,76 +278,96 @@ class TeleopMotoresNode(Node):
             if self.hold_mode:
                 self.linear_dir = 0.0
                 self.angular_dir = 0.0
+                self.winch_dir = 0.0
                 self.action_label = "PARADO"
-                self.sent_zero_after_timeout = True
         if self.hold_mode:
             self.pub_vel.publish(Twist())
 
     def on_publish_tick(self):
         now = time.monotonic()
-        publish_twist = False
-        lin_val = 0.0
-        ang_val = 0.0
+        twist_to_send = None
 
         with self.lock:
             if self.esp_connected and (now - self.last_rx_time) > 2.5:
                 self.esp_connected = False
 
-            moving = (self.linear_dir != 0.0 or self.angular_dir != 0.0)
-            if moving:
-                if self.hold_mode and (now - self.last_key_time) > HOLD_TIMEOUT_S:
-                    # Se solto la flecha -> auto-parada
+            n20_moving = (self.linear_dir != 0.0 or self.angular_dir != 0.0)
+            winch_moving = (self.winch_dir != 0.0)
+            changed_to_zero = False
+
+            if self.hold_mode:
+                if n20_moving and (now - self.last_n20_key_time) > HOLD_TIMEOUT_S:
                     self.linear_dir = 0.0
                     self.angular_dir = 0.0
-                    self.action_label = "PARADO"
-                    self.sent_zero_after_timeout = True
-                    publish_twist = True
-                    lin_val = 0.0
-                    ang_val = 0.0
-                else:
-                    # Refrescar /cmd_vel periodicamente para mantener vivo el watchdog de la ESP32
-                    speed = self.speed_pct / 100.0
-                    lin_val = self.linear_dir * speed
-                    ang_val = self.angular_dir * speed
-                    publish_twist = True
+                    n20_moving = False
+                    changed_to_zero = True
+                if winch_moving and (now - self.last_winch_key_time) > HOLD_TIMEOUT_S:
+                    self.winch_dir = 0.0
+                    winch_moving = False
+                    changed_to_zero = True
 
-        if publish_twist:
-            msg = Twist()
-            msg.linear.x = float(lin_val)
-            msg.angular.z = float(ang_val)
-            self.pub_vel.publish(msg)
+            if n20_moving or winch_moving:
+                twist_to_send = self._publish_current_twist_unlocked()
+            elif changed_to_zero:
+                self.action_label = "PARADO"
+                twist_to_send = Twist()
+
+        if twist_to_send is not None:
+            self.pub_vel.publish(twist_to_send)
 
     def render_dashboard(self) -> str:
         with self.lock:
             conn_txt = "CONECTADA (recibiendo telemetria)" if self.esp_connected else "ESPERANDO A LA ESP32 / AGENTE..."
-            mode_txt = "PULSACION (para al soltar flecha)" if self.hold_mode else "CRUCERO / FIJO (mantiene hasta Espacio)"
+            mode_txt = "PULSACION (para al soltar tecla)" if self.hold_mode else "CRUCERO / FIJO (mantiene hasta Espacio)"
             speed = self.speed_pct
             action = self.action_label
-            pwm_l, pwm_r = self.pwm_izq, self.pwm_der
-            t_l, t_r = self.ticks_izq, self.ticks_der
-            v_l, v_r = self.tps_izq, self.tps_der
+            pwm_l, pwm_r, pwm_w = self.pwm_izq, self.pwm_der, self.pwm_winch
+            t_l, t_r, t_w = self.ticks_izq, self.ticks_der, self.ticks_winch
+            v_l, v_r, v_w = self.tps_izq, self.tps_der, self.tps_winch
+            s_deg = self.servo_rx_deg
             recent_logs = list(self.logs)
+            sensor_fresh = self.sensor_rx_time > 0 and (time.monotonic() - self.sensor_rx_time) <= 2.5
+            tof_l, tof_r = self.tof_izq_mm, self.tof_der_mm
+            imu_ok = self.imu_ok if sensor_fresh else False
+            ax, ay, az = self.accel_g
+            gx, gy, gz = self.gyro_dps
+            temp_c = self.imu_temp_c
+            mag_ok = self.mag_ok if sensor_fresh else False
+            mx, my, mz = self.mag_ut
+
+        servo_txt = "LIBRE (PWM off)" if s_deg == SERVO_OFF_CODE else f"{s_deg:3d}°"
+        tof_l_txt = f"{tof_l} mm" if sensor_fresh and tof_l >= 0 else "sin lectura"
+        tof_r_txt = f"{tof_r} mm" if sensor_fresh and tof_r >= 0 else "sin lectura"
+        imu_txt = (f"A=({ax:+.2f}, {ay:+.2f}, {az:+.2f}) g | "
+                   f"G=({gx:+.1f}, {gy:+.1f}, {gz:+.1f}) °/s | {temp_c:.1f} °C") if imu_ok else "sin lectura"
+        mag_txt = f"({mx:+.1f}, {my:+.1f}, {mz:+.1f}) µT" if mag_ok else "sin lectura"
 
         lines = [
-            "\x1b[H\x1b[J" + "=" * 74,
-            "  CONTROL REMOTO 2 MOTORES N20 (micro-ROS + FreeRTOS) - ROS 2 /cmd_vel",
-            "=" * 74,
+            "\x1b[H\x1b[J" + "=" * 80,
+            "  CONTROL REMOTO 4 MOTORES + 2 DRIVERS TB6612FNG (micro-ROS + FreeRTOS)",
+            "=" * 80,
             f"  Estado ESP32 : {conn_txt}",
             f"  Modo teclado : {mode_txt}",
-            f"  Potencia     : {speed:3d}%   (usa '+' / '-' para ajustar)",
-            f"  Orden actual : {action}",
-            "-" * 74,
+            f"  Potencia DC  : {speed:3d}%   (usa '+' / '-' para ajustar) | Orden: {action}",
+            "-" * 80,
             "  Controles:",
-            "    [Flecha Arriba / W]    Adelante       [Espacio] Parar (coast)",
-            "    [Flecha Abajo  / S]    Atras          [B]       Freno activo",
-            "    [Flecha Izq    / A]    Rotar Izq      [M]       Cambiar modo Pulsacion/Fijo",
-            "    [Flecha Der    / D]    Rotar Der      [1] / [2] Invertir Motor 1 / Motor 2",
-            "    [+ / -]                Velocidad      [Z]       Reset encoders   [Q] Salir",
-            "-" * 74,
-            "  Telemetria en vivo (/motores/telemetria) - Driver unico TB6612FNG_1:",
-            f"    Canal A (N20_1 Izq - D25/D26/D27 | Enc D32/D33): PWM={pwm_l:+4d}% | Enc={t_l:8d} ticks ({v_l:+6d} t/s)",
-            f"    Canal B (N20_2 Der - D18/D19/D23 | Enc D14/D15): PWM={pwm_r:+4d}% | Enc={t_r:8d} ticks ({v_r:+6d} t/s)",
-            "-" * 74,
+            "    [Flechas / WASD]   Mover N20_1 y N20_2     [U] / [J]  JGA25 Recoger(+) / Soltar(-)",
+            "    [K]                Freno solo JGA25        [Espacio]  Parar todos DC   [B] Freno todos",
+            "    [,] / [.]          SG90 -10° / +10°        [<] / [>]  SG90 -5° / +5°",
+            "    [V] / [C] / [N]    SG90 0° / 90° / 180°    [X] Barrido SG90   [O] Soltar SG90 (off)",
+            "    [1] / [2] / [3]    Invertir M1 / M2 / M3   [M] Modo Puls/Fijo [Z] Reset enc [Q] Salir",
+            "-" * 80,
+            "  Telemetria en vivo (/motores/telemetria):",
+            f"    TB6612_1 ChA (N20_1 Izq - D21/D26/D27 | Enc D32/D33): PWM={pwm_l:+4d}% | Enc={t_l:8d} t ({v_l:+6d} t/s)",
+            f"    TB6612_1 ChB (N20_2 Der - D18/D19/D23 | Enc D14/D15): PWM={pwm_r:+4d}% | Enc={t_r:8d} t ({v_r:+6d} t/s)",
+            f"    TB6612_2 ChA (JGA25 Win - D4/D5/D2    | Enc VP/VN)  : PWM={pwm_w:+4d}% | Enc={t_w:8d} t ({v_w:+6d} t/s)",
+            f"    Micro Servo  (SG90      - D13 | Rail 5V Mini 360)   : Angulo={servo_txt}",
+            "  Sensores I2C (/prueba/log, actualización continua):",
+            f"    VL53L0X izquierdo (0x30, XSHUT GPIO16) : {tof_l_txt}",
+            f"    VL53L0X derecho   (0x31, XSHUT GPIO17) : {tof_r_txt}",
+            f"    IMU GY-85 (SDA=25 SCL=22)              : {imu_txt}",
+            f"    Magnetómetro GY-85                     : {mag_txt}",
+            "-" * 80,
             "  Ultimos mensajes de la ESP32 (/prueba/log):",
         ]
         if not recent_logs:
@@ -235,7 +375,7 @@ class TeleopMotoresNode(Node):
         else:
             for entry in recent_logs:
                 lines.append(f"    {entry}")
-        lines.append("=" * 74)
+        lines.append("=" * 80)
         return "\r\n".join(lines) + "\r\n"
 
 
@@ -249,7 +389,7 @@ def read_key(fd: int, timeout_s: float = 0.08) -> str:
         return ""
 
     if ch1 == b"\x1b":
-        # Posible secuencia ANSI de flechas: ESC [ A/B/C/D o ESC O A/B/C/D
+        # Posible secuencia ANSI: ESC [ A/B/C/D (flechas) o ESC [ 5~ / 6~ (RePag/AvPag)
         r2, _, _ = select.select([fd], [], [], 0.02)
         if r2:
             ch2 = os.read(fd, 1)
@@ -265,6 +405,11 @@ def read_key(fd: int, timeout_s: float = 0.08) -> str:
                         return "RIGHT"
                     if ch3 == b"D":
                         return "LEFT"
+                    if ch3 in (b"5", b"6"):
+                        r4, _, _ = select.select([fd], [], [], 0.02)
+                        if r4:
+                            _ = os.read(fd, 1)
+                        return "PGUP" if ch3 == b"5" else "PGDN"
         return "ESC"
 
     try:
@@ -302,23 +447,47 @@ def main(args=None):
                 continue
 
             if key in ("\x03", "q", "Q"):  # Ctrl+C o Q
-                node.stop_motors(brake=False)
+                node.stop_all_dc(brake=False)
                 break
             elif key in ("UP", "w", "W"):
-                node.set_motion(+1.0, 0.0, "ADELANTE (↑)")
+                node.set_n20_motion(+1.0, 0.0, "N20 ADELANTE (↑)")
             elif key in ("DOWN", "s", "S"):
-                node.set_motion(-1.0, 0.0, "ATRAS (↓)")
+                node.set_n20_motion(-1.0, 0.0, "N20 ATRAS (↓)")
             elif key in ("LEFT", "a", "A"):
-                node.set_motion(0.0, +1.0, "ROTAR IZQUIERDA (←)")
+                node.set_n20_motion(0.0, +1.0, "N20 ROTAR IZQUIERDA (←)")
             elif key in ("RIGHT", "d", "D"):
-                node.set_motion(0.0, -1.0, "ROTAR DERECHA (→)")
+                node.set_n20_motion(0.0, -1.0, "N20 ROTAR DERECHA (→)")
+            elif key in ("u", "U", "PGUP"):
+                node.set_winch_motion(+1.0, "JGA25 RECOGER (+)")
+            elif key in ("j", "J", "PGDN"):
+                node.set_winch_motion(-1.0, "JGA25 SOLTAR (-)")
+            elif key in ("k", "K"):
+                node.brake_winch_only()
             elif key == " ":
-                node.stop_motors(brake=False)
+                node.stop_all_dc(brake=False)
             elif key in ("b", "B"):
-                node.stop_motors(brake=True)
-            elif key in ("+", "=", "]"):
+                node.stop_all_dc(brake=True)
+            elif key in (",", "["):
+                node.step_servo_angle(-10)
+            elif key in (".", "]"):
+                node.step_servo_angle(+10)
+            elif key in ("<", "{"):
+                node.step_servo_angle(-5)
+            elif key in (">", "}"):
+                node.step_servo_angle(+5)
+            elif key in ("v", "V"):
+                node.set_servo_angle(0)
+            elif key in ("c", "C"):
+                node.set_servo_angle(90)
+            elif key in ("n", "N"):
+                node.set_servo_angle(180)
+            elif key in ("x", "X"):
+                node.servo_sweep()
+            elif key in ("o", "O"):
+                node.servo_off()
+            elif key in ("+", "="):
                 node.change_speed(+10)
-            elif key in ("-", "_", "["):
+            elif key in ("-", "_"):
                 node.change_speed(-10)
             elif key in ("m", "M"):
                 node.toggle_mode()
@@ -326,6 +495,8 @@ def main(args=None):
                 node.send_aux_cmd("inv1")
             elif key == "2":
                 node.send_aux_cmd("inv2")
+            elif key == "3":
+                node.send_aux_cmd("inv3")
             elif key in ("z", "Z"):
                 node.send_aux_cmd("zero")
 
@@ -335,12 +506,12 @@ def main(args=None):
             last_draw = time.monotonic()
 
     except (KeyboardInterrupt, ExternalShutdownException):
-        node.stop_motors(brake=False)
+        node.stop_all_dc(brake=False)
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_term)
         print("\nParando motores y cerrando control remoto ROS 2...")
         try:
-            node.stop_motors(brake=False)
+            node.stop_all_dc(brake=False)
             time.sleep(0.05)
         except Exception:
             pass

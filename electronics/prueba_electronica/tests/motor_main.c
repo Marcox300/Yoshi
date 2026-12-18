@@ -14,10 +14,10 @@
 
 static const char *TAG = "prueba_jga25";
 
-// Pinout coincidente con electronics/README.md (TB6612FNG_2 - Canal A, o A+B en paralelo)
-#define PIN_MOTOR_PWM       GPIO_NUM_5    // D5  -> PWMA (y PWMB si puenteas A+B)
-#define PIN_MOTOR_IN1       GPIO_NUM_18   // D18 -> AIN1 (y BIN1 si puenteas A+B)
-#define PIN_MOTOR_IN2       GPIO_NUM_19   // D19 -> AIN2 (y BIN2 si puenteas A+B)
+// Pinout coincidente con el diagrama de Fritzing y Montaje.kicad_pcb (TB6612FNG_2 - Canal A, o A+B en paralelo)
+#define PIN_MOTOR_PWM       GPIO_NUM_4    // D4  -> PWMA (y PWMB si puenteas A+B)
+#define PIN_MOTOR_IN1       GPIO_NUM_5    // D5  -> AIN1 (y BIN1 si puenteas A+B)
+#define PIN_MOTOR_IN2       GPIO_NUM_2    // D2  -> AIN2 (y BIN2 si puenteas A+B)
 
 // Encoder del JGA25-370 (coincidente con Montaje.kicad_pcb: J14 pads 2 y 3)
 // Opcional para la prueba: si no conectas el encoder, el motor funciona igual (ticks = 0)

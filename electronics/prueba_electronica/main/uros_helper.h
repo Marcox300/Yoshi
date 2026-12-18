@@ -30,6 +30,7 @@
 
 typedef void (*uros_cmd_cb_t)(const char *cmd);
 typedef void (*uros_twist_cb_t)(float linear_x, float angular_z);
+typedef void (*uros_twist3_cb_t)(float linear_x, float angular_z, float linear_z);
 typedef void (*uros_conn_cb_t)(bool connected);
 typedef rcl_ret_t (*uros_pub2_init_fn_t)(rcl_node_t *node, rcl_publisher_t *pub);
 typedef rcl_ret_t (*uros_pub2_tick_fn_t)(rcl_publisher_t *pub);
@@ -38,7 +39,8 @@ typedef struct {
     const char *node_name;
     uros_cmd_cb_t cmd_cb;              // Suscripcion opcional 1: /prueba/cmd (std_msgs/String)
     const char *twist_topic;           // Nombre del topic Twist (por defecto "cmd_vel")
-    uros_twist_cb_t twist_cb;          // Suscripcion opcional 2: /cmd_vel (geometry_msgs/Twist)
+    uros_twist_cb_t twist_cb;          // Suscripcion opcional 2: /cmd_vel (2 ejes: linear.x, angular.z)
+    uros_twist3_cb_t twist3_cb;        // Alternativa /cmd_vel con 3 ejes (+ linear.z para 3er motor DC)
     uros_conn_cb_t conn_cb;            // Callback opcional al conectar/desconectar del agente
     uros_pub2_init_fn_t pub2_init_fn;  // Segundo publisher opcional (max 2 pubs y 2 subs en libmicroros.a)
     uros_pub2_tick_fn_t pub2_tick_fn;
@@ -52,6 +54,7 @@ typedef struct {
 typedef struct {
     float linear_x;
     float angular_z;
+    float linear_z;
 } uros_twist_item_t;
 
 static QueueHandle_t s_uros_log_q = NULL;
@@ -115,6 +118,7 @@ static void uros_internal_twist_cb(const void *msgin)
     uros_twist_item_t item = {
         .linear_x  = (float)msg->linear.x,
         .angular_z = (float)msg->angular.z,
+        .linear_z  = (float)msg->linear.z,
     };
     if (s_uros_twist_q != NULL) {
         xQueueOverwrite(s_uros_twist_q, &item);
@@ -140,7 +144,9 @@ static void uros_twist_dispatch_task(void *arg)
     uros_twist_item_t item;
     while (1) {
         if (xQueueReceive(s_uros_twist_q, &item, portMAX_DELAY) == pdTRUE) {
-            if (s_uros_cfg.twist_cb != NULL) {
+            if (s_uros_cfg.twist3_cb != NULL) {
+                s_uros_cfg.twist3_cb(item.linear_x, item.angular_z, item.linear_z);
+            } else if (s_uros_cfg.twist_cb != NULL) {
                 s_uros_cfg.twist_cb(item.linear_x, item.angular_z);
             }
         }
@@ -246,8 +252,9 @@ static void uros_worker_task(void *arg)
         rclc_executor_t executor = rclc_executor_get_zero_initialized_executor();
 
         unsigned int num_handles = 0;
+        bool want_twist = (s_uros_cfg.twist_cb != NULL) || (s_uros_cfg.twist3_cb != NULL);
         if (s_uros_cfg.cmd_cb != NULL) num_handles++;
-        if (s_uros_cfg.twist_cb != NULL) num_handles++;
+        if (want_twist) num_handles++;
 
         if (num_handles > 0) {
             if (rclc_executor_init(&executor, &support.context, num_handles, &alloc) == RCL_RET_OK) {
@@ -272,7 +279,7 @@ static void uros_worker_task(void *arg)
                     }
                 }
 
-                if (s_uros_cfg.twist_cb != NULL) {
+                if (want_twist) {
                     memset(&s_recv_twist_msg, 0, sizeof(s_recv_twist_msg));
                     const char *ttopic = (s_uros_cfg.twist_topic != NULL) ? s_uros_cfg.twist_topic : "cmd_vel";
                     if (rclc_subscription_init_default(
@@ -408,7 +415,7 @@ static inline void uros_helper_start(const uros_helper_cfg_t *cfg)
         s_uros_cmd_q = xQueueCreate(6, UROS_CMD_MAX_LEN);
         xTaskCreate(uros_cmd_dispatch_task, "uros_cmd", 4096, NULL, 5, NULL);
     }
-    if (s_uros_cfg.twist_cb != NULL) {
+    if (s_uros_cfg.twist_cb != NULL || s_uros_cfg.twist3_cb != NULL) {
         s_uros_twist_q = xQueueCreate(1, sizeof(uros_twist_item_t));
         xTaskCreate(uros_twist_dispatch_task, "uros_twist", 4096, NULL, 6, NULL);
     }

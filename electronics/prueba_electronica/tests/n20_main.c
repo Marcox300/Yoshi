@@ -15,7 +15,7 @@
 static const char *TAG = "prueba_n20";
 
 // Pinout coincidente con electronics/README.md (TB6612FNG_1 - Canal A: Motor N20_1)
-#define PIN_MOTOR_PWM       GPIO_NUM_25   // D25 -> PWMA
+#define PIN_MOTOR_PWM       GPIO_NUM_21   // D21 -> PWMA
 #define PIN_MOTOR_IN1       GPIO_NUM_26   // D26 -> AIN1
 #define PIN_MOTOR_IN2       GPIO_NUM_27   // D27 -> AIN2
 
