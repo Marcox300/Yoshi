@@ -129,6 +129,13 @@ public:
     band_scale_ = declare_parameter<double>("band_force_scale", 1.0);
     verify_stairs_ = declare_parameter<bool>("verify_stairs", true);
     sidestep_dist_m_ = declare_parameter<double>("sidestep_dist_m", 0.22);
+    // Sesgo "fisico" inyectado en cada ToF (mm) y compensacion por software (mm).
+    // Lectura usada por la mision = medida + bias - cal.
+    tof_bias_l_mm_ = declare_parameter<double>("tof_bias_left_mm", 0.0);
+    tof_bias_r_mm_ = declare_parameter<double>("tof_bias_right_mm", 0.0);
+    tof_cal_l_mm_ = declare_parameter<double>("tof_cal_left_mm", 0.0);
+    tof_cal_r_mm_ = declare_parameter<double>("tof_cal_right_mm", 0.0);
+    init_sensor_timeout_s_ = declare_parameter<double>("init_sensor_timeout_s", 5.0);
 
     // Internal Gazebo actuators
     mech_pub_ = create_publisher<std_msgs::msg::Float64MultiArray>(
@@ -574,8 +581,13 @@ private:
   // ---------------- ObstacleDetector & Mission (matching Mission.cpp) ----------------
   ObstacleInfo evaluate_obstacles()
   {
-    const double rl = (tof_l_mm_ < 0.0) ? cfg::TOF_MAX_MM : std::min(tof_l_mm_, cfg::TOF_MAX_MM);
-    const double rr = (tof_r_mm_ < 0.0) ? cfg::TOF_MAX_MM : std::min(tof_r_mm_, cfg::TOF_MAX_MM);
+    // Bias/calibracion solo a lecturas validas y ANTES del filtro IIR
+    auto fix = [](double mm, double bias, double cal) {
+        if (mm < 0.0) {return cfg::TOF_MAX_MM;}
+        return std::clamp(mm + bias - cal, 0.0, cfg::TOF_MAX_MM);
+      };
+    const double rl = fix(tof_l_mm_, tof_bias_l_mm_, tof_cal_l_mm_);
+    const double rr = fix(tof_r_mm_, tof_bias_r_mm_, tof_cal_r_mm_);
     if (!tof_filter_init_) {
       fl_mm_ = rl;
       fr_mm_ = rr;
@@ -622,6 +634,10 @@ private:
       } else if (mission_state_ == MissionState::DONE ||
         mission_state_ == MissionState::ERROR)
       {
+        // Limpiar FAULT: si no, el chequeo de fallo de salto devuelve a ERROR de inmediato
+        if (jump_state_ == JumpState::FAULT) {
+          jump_state_ = JumpState::UNKNOWN;
+        }
         set_mission_state(MissionState::INIT);
       } else if (mission_state_ != MissionState::INIT) {
         RCLCPP_WARN(get_logger(), "Mission stopped by button");
@@ -648,14 +664,21 @@ private:
       case MissionState::INIT:
         if (entry) {
           drive_stop();
-          if (!imu_ok_ || (!tof_l_ok_ && !tof_r_ok_)) {
-            RCLCPP_ERROR(
-              get_logger(), "Sensors unavailable (imu=%d tof_left=%d tof_right=%d)",
-              imu_ok_, tof_l_ok_, tof_r_ok_);
-            set_mission_state(MissionState::ERROR);
+          init_load_sent_ = false;
+          tof_filter_init_ = false;
+        }
+        if (!init_load_sent_) {
+          if (!imu_ok_ || !tof_l_ok_ || !tof_r_ok_) {
+            if (mission_t_ > init_sensor_timeout_s_) {
+              RCLCPP_ERROR(
+                get_logger(), "Sensors unavailable (imu=%d tof_left=%d tof_right=%d)",
+                imu_ok_, tof_l_ok_, tof_r_ok_);
+              set_mission_state(MissionState::ERROR);
+            }
             break;
           }
           request_load();
+          init_load_sent_ = true;
         }
         if (jump_state_ == JumpState::READY) {
           set_mission_state(MissionState::IDLE);
@@ -1166,6 +1189,10 @@ private:
   // Stair verification (SCAN) & sidestep (SIDESTEP)
   bool verify_stairs_{true};
   double sidestep_dist_m_{0.22};
+  double tof_bias_l_mm_{0.0}, tof_bias_r_mm_{0.0};
+  double tof_cal_l_mm_{0.0}, tof_cal_r_mm_{0.0};
+  double init_sensor_timeout_s_{5.0};
+  bool init_load_sent_{false};
   double scan_ref_yaw_{0.0}, scan_m0_mm_{0.0}, scan_m_[2]{0.0, 0.0};
   int scan_phase_{0}, scan_settle_{0};
   bool scan_ok_{true};

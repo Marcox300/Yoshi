@@ -46,6 +46,14 @@ def generate_launch_description():
             'use_sim_time': True,
             'auto_esp32_mirror': ParameterValue(
                 PythonExpression(["'", mode, "' == 'auto'"]), value_type=bool),
+            'tof_bias_left_mm': ParameterValue(
+                LaunchConfiguration('tof_bias_left_mm'), value_type=float),
+            'tof_bias_right_mm': ParameterValue(
+                LaunchConfiguration('tof_bias_right_mm'), value_type=float),
+            'tof_cal_left_mm': ParameterValue(
+                LaunchConfiguration('tof_cal_left_mm'), value_type=float),
+            'tof_cal_right_mm': ParameterValue(
+                LaunchConfiguration('tof_cal_right_mm'), value_type=float),
         }],
     )
 
@@ -66,6 +74,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'mode', default_value='sim',
             description='sim (standalone physics simulation) | auto (optional ESP32 mirror) | twin (mirror only)'),
+        DeclareLaunchArgument('tof_bias_left_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_bias_right_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_cal_left_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_cal_right_mm', default_value='0.0'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
         gazebo,

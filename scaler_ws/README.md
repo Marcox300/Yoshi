@@ -72,16 +72,23 @@ ros2 launch scaler_bringup simulation.launch.py world:=stairs_tube
 ros2 launch scaler_bringup simulation.launch.py gui:=false rviz:=false
 ```
 
-### Paso 2 (Terminal 2, en paralelo) — Lanzar la prueba, la ESP32 o la CLI
+### Prueba automática (simulación + controlador)
 
-Con `simulation.launch.py` ya abierto en la Terminal 1, elige qué lanzar en paralelo en una 2ª terminal:
+Para lanzar Gazebo y la prueba en una sola terminal, ejecuta:
 
-**Opción 1 — Lanzar la prueba automática en paralelo (2 s avance → parada → salto + impresión IMU y ToF):**
 ```bash
 ros2 launch scaler_bringup demo_test.launch.py
-# (equivalente a: ros2 run scaler_twin scaler_test_jump)
 ```
-*(No vuelve a abrir Gazebo: se conecta a la simulación activa, recarga el cabrestante si hace falta, avanza 2 s, aparca patas, salta, imprime IMU/ToF y termina).*
+
+Por defecto usa `stairs`, sin obstáculo. Para probar con el tubo usa `world:=stairs_tube`; para el obstáculo lateral, `world:=stairs_obstacle`. También puedes desactivar las interfaces gráficas:
+
+```bash
+ros2 launch scaler_bringup demo_test.launch.py world:=stairs_tube
+ros2 launch scaler_bringup demo_test.launch.py world:=stairs_obstacle
+ros2 launch scaler_bringup demo_test.launch.py gui:=false rviz:=false
+```
+
+Este launch inicia `simulation.launch.py` en modo `sim` y `scaler_test_jump`, que espera a que la misión esté lista, envía el botón virtual y muestra la telemetría hasta `DONE` o `ERROR`.
 
 **Opción 2 — Conectar la ESP32 real en paralelo (`micro_ros_agent`):**
 ```bash
@@ -215,3 +222,92 @@ check_urdf /tmp/scaler.urdf
 | `/scaler/odom` | `nav_msgs/msg/Odometry` | Reliable | 10 Hz (`odom` → `base_link`) |
 | `/scaler/mission/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 INIT`, `1 IDLE`, `2 APPROACH`, `3 AVOID`, `4 ALIGN`, `5 PARK`, `6 ARM`, `7 FIRE`, `8 FLIGHT`, `9 LAND_CHECK`, `10 REWIND`, `11 DONE`, `12 ERROR`) |
 | `/scaler/jump/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 UNKNOWN`, `1 LOADING`, `2 SLACKING`, `3 READY`, `4 FIRING`, `5 AIRBORNE`, `6 FAULT`) |
+
+### Prueba adicional — Validación del desfase de los sensores ToF (±10 mm)
+
+El nodo `scaler_sim_node` permite introducir errores sistemáticos independientes en los dos sensores VL53L0X para reproducir posibles desviaciones de calibración del hardware real.
+
+Se utilizan cuatro parámetros ROS 2:
+
+| Parámetro | Valor por defecto | Función |
+|---|---:|---|
+| `tof_bias_left_mm` | `0.0` | Sesgo artificial del ToF izquierdo (mm). |
+| `tof_bias_right_mm` | `0.0` | Sesgo artificial del ToF derecho (mm). |
+| `tof_cal_left_mm` | `0.0` | Compensación de calibración del ToF izquierdo (mm). |
+| `tof_cal_right_mm` | `0.0` | Compensación de calibración del ToF derecho (mm). |
+
+La lectura corregida que utiliza la misión es:
+
+```text
+distancia_corregida = distancia_medida + bias - calibracion
+```
+
+La corrección se aplica únicamente a lecturas válidas y antes del filtrado.
+
+#### Escenario 1 — Referencia sin desfase
+
+Arrancar el nodo con los parámetros por defecto:
+
+```bash
+ros2 run scaler_twin scaler_sim_node --ros-args -p use_sim_time:=true
+```
+
+Ejecutar la prueba automática y registrar:
+- Lecturas de ambos ToF.
+- Yaw del robot al llegar a PARK.
+- Resultado de la fase ALIGN.
+- Resultado de la comprobación de pared plana durante SCAN.
+
+Este escenario sirve como referencia.
+
+#### Escenario 2 — Introducir un desfase de ±10 mm
+
+Simular un sensor que mide 10 mm de más y otro que mide 10 mm de menos:
+
+```bash
+ros2 run scaler_twin scaler_sim_node --ros-args -p use_sim_time:=true \
+  -p tof_bias_left_mm:=10.0 \
+  -p tof_bias_right_mm:=-10.0
+```
+
+Ejecutar la misma prueba automática.
+
+**Resultado esperado:**
+- Los sensores presentan una diferencia artificial de 20 mm entre sus errores.
+- La fase ALIGN puede terminar con una orientación incorrecta.
+- El robot puede presentar un yaw residual respecto al escenario de referencia.
+- La comprobación de pared plana durante SCAN puede producir falsos negativos.
+
+Registrar el yaw final en PARK y compararlo con el escenario 1.
+
+#### Escenario 3 — Compensar el desfase mediante calibración
+
+Mantener los sesgos artificiales y aplicar una compensación de igual magnitud:
+
+```bash
+ros2 run scaler_twin scaler_sim_node --ros-args -p use_sim_time:=true \
+  -p tof_bias_left_mm:=10.0 \
+  -p tof_bias_right_mm:=-10.0 \
+  -p tof_cal_left_mm:=10.0 \
+  -p tof_cal_right_mm:=-10.0
+```
+
+**Resultado esperado:**
+- Las lecturas corregidas coinciden con las del escenario sin desfase.
+- La fase ALIGN recupera su comportamiento de referencia.
+- La comprobación de pared plana vuelve a funcionar correctamente.
+- El yaw final en PARK debe aproximarse al obtenido en el escenario 1.
+
+#### Tabla de resultados
+
+| Escenario | Bias izquierdo | Bias derecho | Calibración izquierda | Calibración derecha |
+|---|---:|---:|---:|---:|
+| Referencia | 0 mm | 0 mm | 0 mm | 0 mm |
+| Desfase ±10 mm | +10 mm | -10 mm | 0 mm | 0 mm |
+| Compensado | +10 mm | -10 mm | +10 mm | -10 mm |
+
+**Criterio de aceptación:** el escenario compensado debe reproducir aproximadamente las lecturas, el comportamiento de ALIGN y el yaw final del escenario de referencia.
+
+La comparación debe realizarse con el mismo mundo, condiciones iniciales y secuencia de prueba.
+
+**Importante:** esta prueba valida la compensación de errores sistemáticos de los ToF en la simulación. No sustituye una calibración física de los sensores VL53L0X.
