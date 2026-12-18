@@ -17,7 +17,7 @@
 #endif
 
 static const char *TAG = "tof_individual";
-#define PIN_I2C_SDA GPIO_NUM_25
+#define PIN_I2C_SDA GPIO_NUM_32
 #define PIN_I2C_SCL GPIO_NUM_22
 #define PIN_TOF_XSHUT ((gpio_num_t)TOF_TEST_XSHUT_GPIO)
 #define PIN_OTHER_XSHUT ((gpio_num_t)TOF_TEST_OTHER_XSHUT_GPIO)
@@ -55,7 +55,7 @@ static bool init_tof(void)
                  TOF_TEST_NAME, esp_err_to_name(err));
         return false;
     }
-    ESP_LOGI(TAG, "%s detectado correctamente en 0x29; SDA=GPIO25, SCL=GPIO22",
+    ESP_LOGI(TAG, "%s detectado correctamente en 0x29; SDA=GPIO32, SCL=GPIO22",
              TOF_TEST_NAME);
     return true;
 }
@@ -63,7 +63,7 @@ static bool init_tof(void)
 void app_main(void)
 {
     ESP_LOGI(TAG, "Prueba individual de %s", TOF_TEST_NAME);
-    ESP_LOGI(TAG, "SDA=GPIO25, SCL=GPIO22, XSHUT=GPIO%d", PIN_TOF_XSHUT);
+    ESP_LOGI(TAG, "SDA=GPIO32, SCL=GPIO22, XSHUT=GPIO%d", PIN_TOF_XSHUT);
 
     i2c_master_bus_config_t bus_cfg = {
         .i2c_port = I2C_NUM_0,
@@ -76,7 +76,7 @@ void app_main(void)
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &s_i2c_bus));
 
     while (!init_tof()) {
-        ESP_LOGW(TAG, "Revisa VCC=3V3, GND, SDA=25, SCL=22 y XSHUT=GPIO%d; reintento en 2 s",
+        ESP_LOGW(TAG, "Revisa VCC=3V3, GND, SDA=32, SCL=22 y XSHUT=GPIO%d; reintento en 2 s",
                  PIN_TOF_XSHUT);
         vTaskDelay(pdMS_TO_TICKS(2000));
     }

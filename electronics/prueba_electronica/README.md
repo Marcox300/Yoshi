@@ -4,9 +4,9 @@ El proyecto permite compilar y flashear una prueba cada vez con `PRUEBA_SENSOR`:
 
 | Selección | Código | Conexiones específicas |
 |---|---|---|
-| `tof_izq` | `tests/tof_single_main.c` | XSHUT izquierdo GPIO16; SDA GPIO25; SCL GPIO22 |
-| `tof_der` | `tests/tof_single_main.c` | XSHUT derecho GPIO17; SDA GPIO25; SCL GPIO22 |
-| `gy85` | `tests/imu_main.c` | SDA GPIO25; SCL GPIO22 |
+| `tof_izq` | `tests/tof_single_main.c` | XSHUT izquierdo GPIO16; SDA GPIO32; SCL GPIO22 |
+| `tof_der` | `tests/tof_single_main.c` | XSHUT derecho GPIO17; SDA GPIO32; SCL GPIO22 |
+| `gy85` | `tests/imu_main.c` | SDA GPIO32; SCL GPIO22 |
 | `bus_i2c` | `tests/i2c_bus_main.c` | Los dos ToF y la GY-85 juntos; sin motores ni micro-ROS |
 | `principal` | `main/main.c` | Motores, ToF y GY-85 integrados |
 
@@ -38,4 +38,4 @@ idf.py -DPRUEBA_SENSOR=principal build
 idf.py -DPRUEBA_SENSOR=principal -p /dev/ttyUSB0 flash monitor
 ```
 
-Cada VL53L0X se prueba solo en su dirección inicial `0x29`; mantén apagado/desconectado el otro ToF durante esa prueba. La GY-85 debe conectarse con SDA a GPIO25, SCL a GPIO22 y GND común. Alimenta el pin `3.3V` de la placa desde 3V3 del ESP32 y deja `VCC_IN` sin conectar.
+Cada VL53L0X se prueba solo en su dirección inicial `0x29`; mantén apagado/desconectado el otro ToF durante esa prueba. Todos los sensores comparten SDA en GPIO32 y SCL en GPIO22, además de GND común. GPIO32 queda reservado para SDA; la entrada A del encoder N20 izquierdo pasa a GPIO34 (solo entrada). Alimenta el pin `3.3V` de la placa desde 3V3 del ESP32 y deja `VCC_IN` sin conectar.

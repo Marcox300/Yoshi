@@ -80,7 +80,7 @@ static const char *TAG = "motores_uros";
 #define PIN_M1_PWM          GPIO_NUM_21
 #define PIN_M1_IN1          GPIO_NUM_26
 #define PIN_M1_IN2          GPIO_NUM_27
-#define PIN_ENC1_A          GPIO_NUM_32
+#define PIN_ENC1_A          GPIO_NUM_34   // Entrada disponible; GPIO32 se reserva para SDA
 #define PIN_ENC1_B          GPIO_NUM_33
 
 // --- Driver 1 (TB6612FNG_1): Canal B -> N20_2 (Derecho) ---
@@ -97,11 +97,16 @@ static const char *TAG = "motores_uros";
 #define PIN_ENC3_A          GPIO_NUM_36   // VP
 #define PIN_ENC3_B          GPIO_NUM_39   // VN
 
+// Los encoders no están conectados; se liberan GPIO33 y GPIO14 para los LEDs.
+#define ENCODERS_ENABLED    0
+#define PIN_LED_IZQ         GPIO_NUM_33
+#define PIN_LED_DER         GPIO_NUM_14
+
 // --- Micro Servo SG90 ---
 #define PIN_SERVO           GPIO_NUM_13
 
 // Sensores compartiendo I2C. Cada VL53L0X arranca en 0x29 y se reasigna con XSHUT.
-#define PIN_I2C_SDA         GPIO_NUM_25
+#define PIN_I2C_SDA         GPIO_NUM_32
 #define PIN_I2C_SCL         GPIO_NUM_22
 #define PIN_TOF_IZQ_XSHUT   GPIO_NUM_16
 #define PIN_TOF_DER_XSHUT   GPIO_NUM_17
@@ -259,6 +264,8 @@ static bool s_adxl_ok = false;
 static bool s_itg_ok = false;
 static bool s_mag_ok = false;
 static bool s_mag_is_qmc = false;
+static bool s_sensor_init_done = false;
+static bool s_i2c_fault_pending = false;
 static vl53l0x_t s_tof_izq = {0};
 static vl53l0x_t s_tof_der = {0};
 
@@ -278,6 +285,7 @@ static int clamp_deg(int deg)
 
 static void encoder_unit_init(dc_motor_hw_t *m)
 {
+#if ENCODERS_ENABLED
     pcnt_unit_config_t unit_cfg = {
         .high_limit = PCNT_HIGH_LIMIT,
         .low_limit  = PCNT_LOW_LIMIT,
@@ -324,6 +332,9 @@ static void encoder_unit_init(dc_motor_hw_t *m)
     ESP_ERROR_CHECK(pcnt_unit_enable(m->pcnt));
     ESP_ERROR_CHECK(pcnt_unit_clear_count(m->pcnt));
     ESP_ERROR_CHECK(pcnt_unit_start(m->pcnt));
+#else
+    (void)m;
+#endif
 }
 
 static int32_t encoder_get_ticks(int idx)
@@ -382,6 +393,17 @@ static void motors_and_servo_hw_init(void)
     };
     ESP_ERROR_CHECK(gpio_config(&dir_cfg));
 
+    gpio_config_t led_cfg = {
+        .pin_bit_mask = (1ULL << PIN_LED_IZQ) | (1ULL << PIN_LED_DER),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&led_cfg));
+    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_IZQ, 0));
+    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_DER, 0));
+
     for (int i = 0; i < NUM_DC_MOTORS; i++) {
         gpio_set_level(s_motors[i].pin_in1, 0);
         gpio_set_level(s_motors[i].pin_in2, 0);
@@ -431,7 +453,9 @@ static void motors_and_servo_hw_init(void)
         .hpoint     = 0,
     };
     ESP_ERROR_CHECK(ledc_channel_config(&servo_ch_cfg));
-    servo_hw_apply_deg(SERVO_INIT_DEG);
+    // No mover el SG90 durante el arranque: el pico de corriente puede hundir
+    // la alimentación y dejar el I2C bloqueado. El primer comando lo activa.
+    servo_hw_off();
 }
 
 static void motor_apply_single_pwm(dc_motor_hw_t *m, int pct)
@@ -780,13 +804,18 @@ static void on_uros_conn_change(bool connected)
 static esp_err_t sensor_i2c_write(i2c_master_dev_handle_t dev, uint8_t reg, uint8_t value)
 {
     uint8_t data[2] = {reg, value};
-    return i2c_master_transmit(dev, data, sizeof(data), SENSOR_I2C_TIMEOUT);
+    esp_err_t err = i2c_master_transmit(dev, data, sizeof(data), SENSOR_I2C_TIMEOUT);
+    if (err == ESP_ERR_INVALID_STATE) s_i2c_fault_pending = true;
+    return err;
 }
 
 static esp_err_t sensor_i2c_read(i2c_master_dev_handle_t dev, uint8_t reg,
                                  uint8_t *data, size_t len)
 {
-    return i2c_master_transmit_receive(dev, &reg, 1, data, len, SENSOR_I2C_TIMEOUT);
+    esp_err_t err = i2c_master_transmit_receive(dev, &reg, 1, data, len,
+                                                SENSOR_I2C_TIMEOUT);
+    if (err == ESP_ERR_INVALID_STATE) s_i2c_fault_pending = true;
+    return err;
 }
 
 static esp_err_t sensor_i2c_add_device(uint8_t address, i2c_master_dev_handle_t *dev)
@@ -882,7 +911,8 @@ static bool tof_init_one(vl53l0x_t *sensor, gpio_num_t xshut, uint8_t new_addr,
                          const char *name)
 {
     gpio_set_level(xshut, 1);
-    vTaskDelay(pdMS_TO_TICKS(15));
+    // Igualar el arranque a la prueba individual (20 ms tras liberar XSHUT).
+    vTaskDelay(pdMS_TO_TICKS(20));
     esp_err_t err = vl53l0x_init(sensor, s_i2c_bus, VL53L0X_DEFAULT_ADDR,
                                  SENSOR_I2C_HZ);
     if (err == ESP_OK) {
@@ -931,18 +961,53 @@ static int tof_read_mm(vl53l0x_t *sensor)
 {
     if (!sensor->initialized) return -1;
     vl53l0x_measurement_t measurement;
-    if (vl53l0x_read_single(sensor, &measurement) != ESP_OK || !measurement.valid ||
-        measurement.distance_mm >= 8190) {
+    esp_err_t err = vl53l0x_read_single(sensor, &measurement);
+    if (err != ESP_OK) {
+        if (err == ESP_ERR_INVALID_STATE) s_i2c_fault_pending = true;
+        static bool logged_left_error = false;
+        static bool logged_right_error = false;
+        bool *logged = (sensor->address == TOF_IZQ_ADDR) ?
+                       &logged_left_error : &logged_right_error;
+        if (!*logged) {
+            ESP_LOGW(TAG, "Primera lectura ToF 0x%02X fallo: %s",
+                     sensor->address, esp_err_to_name(err));
+            *logged = true;
+        }
+        return -1;
+    }
+    if (!measurement.valid || measurement.distance_mm >= 8190) {
         return -1;
     }
     return (int)measurement.distance_mm;
+}
+
+static void sensor_i2c_recover_if_needed(void)
+{
+    if (!s_i2c_fault_pending) return;
+    s_i2c_fault_pending = false;
+
+    esp_err_t err = i2c_master_bus_reset(s_i2c_bus);
+    if (err == ESP_OK) {
+        ESP_LOGW(TAG, "Controlador I2C reiniciado tras ESP_ERR_INVALID_STATE; reintento en siguiente ciclo");
+    } else {
+        s_i2c_fault_pending = true;
+        ESP_LOGE(TAG, "No se pudo recuperar el bus I2C: %s", esp_err_to_name(err));
+    }
 }
 
 static bool adxl345_read(float *ax, float *ay, float *az)
 {
     if (!s_adxl_ok) return false;
     uint8_t raw[6];
-    if (sensor_i2c_read(s_adxl_dev, 0x32, raw, sizeof(raw)) != ESP_OK) return false;
+    esp_err_t err = sensor_i2c_read(s_adxl_dev, 0x32, raw, sizeof(raw));
+    if (err != ESP_OK) {
+        static bool logged_error = false;
+        if (!logged_error) {
+            ESP_LOGW(TAG, "Primera lectura ADXL345 fallo: %s", esp_err_to_name(err));
+            logged_error = true;
+        }
+        return false;
+    }
     int16_t rx = (int16_t)((raw[1] << 8) | raw[0]);
     int16_t ry = (int16_t)((raw[3] << 8) | raw[2]);
     int16_t rz = (int16_t)((raw[5] << 8) | raw[4]);
@@ -956,7 +1021,15 @@ static bool itg3205_read(float *gx, float *gy, float *gz, float *temp_c)
 {
     if (!s_itg_ok) return false;
     uint8_t raw[8];
-    if (sensor_i2c_read(s_itg_dev, 0x1B, raw, sizeof(raw)) != ESP_OK) return false;
+    esp_err_t err = sensor_i2c_read(s_itg_dev, 0x1B, raw, sizeof(raw));
+    if (err != ESP_OK) {
+        static bool logged_error = false;
+        if (!logged_error) {
+            ESP_LOGW(TAG, "Primera lectura ITG-3205 fallo: %s", esp_err_to_name(err));
+            logged_error = true;
+        }
+        return false;
+    }
     int16_t rt = (int16_t)((raw[0] << 8) | raw[1]);
     int16_t rx = (int16_t)((raw[2] << 8) | raw[3]);
     int16_t ry = (int16_t)((raw[4] << 8) | raw[5]);
@@ -998,11 +1071,20 @@ static void sensors_task(void *arg)
 {
     (void)arg;
     while (1) {
-        tof_init_all();
-        gy85_init();
+        if (!s_sensor_init_done) {
+            tof_init_all();
+            gy85_init();
+            s_sensor_init_done = true;
+        }
         if (!s_tof_izq.initialized && !s_tof_der.initialized &&
             !s_adxl_ok && !s_itg_ok && !s_mag_ok) {
             uros_logf(TAG, "No se detectan sensores I2C; reintentando");
+            esp_err_t reset_err = i2c_master_bus_reset(s_i2c_bus);
+            if (reset_err != ESP_OK) {
+                ESP_LOGE(TAG, "Reset I2C antes de reintentar fallo: %s",
+                         esp_err_to_name(reset_err));
+            }
+            s_sensor_init_done = false;
             vTaskDelay(pdMS_TO_TICKS(2000));
             continue;
         }
@@ -1015,6 +1097,7 @@ static void sensors_task(void *arg)
             bool acc_ok = adxl345_read(&ax, &ay, &az);
             bool gyro_ok = itg3205_read(&gx, &gy, &gz, &temp_c);
             bool mag_ok = gy85_magnetometer_read(&mx, &my, &mz);
+            sensor_i2c_recover_if_needed();
             char telemetry[UROS_LOG_MAX_LEN];
             snprintf(telemetry, sizeof(telemetry),
                      "SENSORES|tof_izq_mm=%d|tof_der_mm=%d|imu=%d|ax=%.3f|ay=%.3f|az=%.3f|gx=%.2f|gy=%.2f|gz=%.2f|temp_c=%.2f|mag=%d|mx=%.1f|my=%.1f|mz=%.1f",
@@ -1192,12 +1275,18 @@ void app_main(void)
              PIN_M2_PWM, PIN_M2_IN1, PIN_M2_IN2, PIN_ENC2_A, PIN_ENC2_B);
     ESP_LOGI(TAG, "TB6612FNG_2 Canal A (JGA25 Winch): PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | Enc A=GPIO%d(VP), B=GPIO%d(VN)",
              PIN_M3_PWM, PIN_M3_IN1, PIN_M3_IN2, PIN_ENC3_A, PIN_ENC3_B);
-    ESP_LOGI(TAG, "Micro Servo SG90                : PWM=GPIO%d (50 Hz, inicial=%d deg)",
-             PIN_SERVO, SERVO_INIT_DEG);
+    ESP_LOGI(TAG, "Micro Servo SG90                : PWM=GPIO%d (50 Hz, apagado al arrancar)",
+             PIN_SERVO);
+    ESP_LOGI(TAG, "LED izquierdo GPIO%d; LED derecho GPIO%d; encoders desactivados",
+             PIN_LED_IZQ, PIN_LED_DER);
 
     s_motor_cmd_q = xQueueCreate(1, sizeof(motor_cmd_t));
     s_servo_cmd_q = xQueueCreate(1, sizeof(servo_cmd_t));
+
+    // Configurar primero GPIO, PWM y PCNT. El bus I2C se crea después para
+    // que SDA/SCL queden bajo el control del driver I2C durante las lecturas.
     motors_and_servo_hw_init();
+    ESP_LOGI(TAG, "Motores/servo configurados; inicializando bus I2C");
 
     i2c_master_bus_config_t i2c_cfg = {
         .i2c_port = I2C_NUM_0,
@@ -1207,7 +1296,19 @@ void app_main(void)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
+    ESP_LOGI(TAG, "I2C: SDA=GPIO%d, SCL=GPIO%d, %d kHz",
+             PIN_I2C_SDA, PIN_I2C_SCL, SENSOR_I2C_HZ / 1000);
     ESP_ERROR_CHECK(i2c_new_master_bus(&i2c_cfg, &s_i2c_bus));
+
+    // Arrancar los sensores después de reservar/configurar los GPIO y periféricos
+    // de motores/servo evita lecturas I2C mientras esas configuraciones están en curso.
+    tof_init_all();
+    gy85_init();
+    s_sensor_init_done = true;
+    // Verificar lecturas antes de iniciar Wi-Fi/micro-ROS.
+    ESP_LOGI(TAG, "I2C listo; leyendo sensores 1500 ms antes de Wi-Fi");
+    xTaskCreate(sensors_task, "sensors_i2c", 6144, NULL, 4, NULL);
+    vTaskDelay(pdMS_TO_TICKS(1500));
 
     xTaskCreate(motor_ctrl_task, "motor_ctrl", 4096, NULL, 6, NULL);
     xTaskCreate(servo_ctrl_task, "servo_ctrl", 3072, NULL, 5, NULL);
@@ -1225,5 +1326,4 @@ void app_main(void)
         .pub2_period_ms = 100,
     };
     uros_helper_start(&uros_cfg);
-    xTaskCreate(sensors_task, "sensors_i2c", 6144, NULL, 4, NULL);
 }

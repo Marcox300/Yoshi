@@ -365,7 +365,7 @@ class TeleopMotoresNode(Node):
             "  Sensores I2C (/prueba/log, actualización continua):",
             f"    VL53L0X izquierdo (0x30, XSHUT GPIO16) : {tof_l_txt}",
             f"    VL53L0X derecho   (0x31, XSHUT GPIO17) : {tof_r_txt}",
-            f"    IMU GY-85 (SDA=25 SCL=22)              : {imu_txt}",
+            f"    IMU GY-85 (SDA=32 SCL=22)              : {imu_txt}",
             f"    Magnetómetro GY-85                     : {mag_txt}",
             "-" * 80,
             "  Ultimos mensajes de la ESP32 (/prueba/log):",

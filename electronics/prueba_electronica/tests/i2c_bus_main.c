@@ -10,7 +10,7 @@
 
 static const char *TAG = "prueba_i2c_bus";
 
-#define PIN_I2C_SDA GPIO_NUM_25
+#define PIN_I2C_SDA GPIO_NUM_32
 #define PIN_I2C_SCL GPIO_NUM_22
 #define PIN_TOF_IZQ_XSHUT GPIO_NUM_16
 #define PIN_TOF_DER_XSHUT GPIO_NUM_17
@@ -80,7 +80,7 @@ static void read_tof(vl53l0x_t *tof, const char *name)
 void app_main(void)
 {
     ESP_LOGI(TAG, "Prueba conjunta I2C, sin motores ni micro-ROS");
-    ESP_LOGI(TAG, "Conexiones: SDA=GPIO25, SCL=GPIO22, 100 kHz");
+    ESP_LOGI(TAG, "Conexiones: SDA=GPIO32, SCL=GPIO22, 100 kHz");
 
     i2c_master_bus_config_t cfg = {
         .i2c_port = I2C_NUM_0,

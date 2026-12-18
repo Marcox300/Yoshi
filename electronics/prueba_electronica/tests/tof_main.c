@@ -9,7 +9,7 @@
 static const char *TAG = "prueba_tof";
 
 // Pinout coincidente con electronics/README.md
-#define PIN_I2C_SDA     GPIO_NUM_25
+#define PIN_I2C_SDA     GPIO_NUM_32
 #define PIN_I2C_SCL     GPIO_NUM_22
 #define PIN_TOF1_XSHUT  GPIO_NUM_16  // RX2
 #define PIN_TOF2_XSHUT  GPIO_NUM_17  // TX2
@@ -33,7 +33,7 @@ static void i2c_scan_bus(void)
         }
     }
     if (found == 0) {
-        ESP_LOGW(TAG, "  -> No se encontro ningun dispositivo I2C (revisa 3V3, GND, SDA=25, SCL=22)");
+        ESP_LOGW(TAG, "  -> No se encontro ningun dispositivo I2C (revisa 3V3, GND, SDA=32, SCL=22)");
     }
 }
 

@@ -10,7 +10,7 @@
 static const char *TAG = "prueba_hw579";
 
 // Bus I2C coincidente con electronics/README.md (compartido con los VL53L0X)
-#define PIN_I2C_SDA         GPIO_NUM_25
+#define PIN_I2C_SDA         GPIO_NUM_32
 #define PIN_I2C_SCL         GPIO_NUM_22
 #define I2C_CLK_HZ          100000
 #define I2C_TIMEOUT_MS      100
@@ -94,7 +94,7 @@ static void i2c_scan_bus(void)
         }
     }
     if (found == 0) {
-        ESP_LOGW(TAG, "  -> Ningun dispositivo encontrado (revisa 3V3, GND, SDA=25, SCL=22)");
+        ESP_LOGW(TAG, "  -> Ningun dispositivo encontrado (revisa 3V3, GND, SDA=32, SCL=22)");
     }
 }
 
