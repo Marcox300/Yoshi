@@ -13,20 +13,19 @@ Electronic design and wiring for the robot, divided into the breadboard prototyp
 
 | Component | Signal / Function | ESP32 Pin |
 | :--- | :--- | :--- |
-| **`TB6612FNG_1` (`N20_1` Motor - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D14` / `D26` / `D27` |
-| **`TB6612FNG_1` (`N20_2` Motor - Channel B)** | `PWMB` / `BIN1` / `BIN2` | `D18` / `D19` / `D23` |
-| **`TB6612FNG_2` (`JGA25-370` Winch - Channel A)** | `PWMA` / `AIN1` / `AIN2` | `D4` / `D5` / `D2` |
-| **Encoder `N20_1`** | Phase A / B | `D32` / `D33` |
-| **Encoder `N20_2`** | Phase A / B (`D35` needs an external 4.7 kΩ pull-up to 3.3 V) | `D35` / `D15` |
-| **Encoder `JGA25-370`** | Phase A / B (input only, no internal pull-up) | `D36` (`VP`) / `D39` (`VN`) |
+| **`TB6612FNG_1` (N20 izquierdo - Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D21` / `D26` / `D27` |
+| **`TB6612FNG_1` (N20 derecho - Canal B)** | `PWMB` / `BIN1` / `BIN2` | `D18` / `D19` / `D23` |
+| **Encoders N20 izquierdo / derecho** | `A` / `B` | `D32` / `D33` ; `D14` / `D15` |
+| **`TB6612FNG_2` (JGA25-370 cabrestante, Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D4` / `D5` / `D2` |
+| **Encoder JGA25-370** | `A` / `B` | `VP (GPIO36)` / `VN (GPIO39)` |
 | **`SG90` Servo** | PWM Signal | `D13` |
-| **I2C Bus (`VL53L0X` ×2 & `MPU6050`)** | `SDA` / `SCL` | `D21` / `D22` |
+| **I2C Bus (`VL53L0X` ×2 & `GY-85`)** | `SDA` / `SCL` | `D25` / `D22` |
 | **`VL53L0X` Sensors (Boot Control)** | `XSHUT` (Sensor 1 / Sensor 2) | `RX2` (`GPIO16`) / `TX2` (`GPIO17`) |
 | **`KW10` (`KW12-3`) Microswitch** | Limit switch signal (input only) | `D34` |
 | **Status LED** | Digital output (with 330 Ω resistor) | `D12` |
 | **Start / stop button** | On-board `BOOT` button | `GPIO0` |
 
-*(This table matches `scaler_firmware/include/scaler/config.hpp`. The KiCad board still has `N20_1` `PWMA` on `D25`, `N20_2` encoder phase A on `D14` and the latch switch on `D35`.)*
+*(This table records the wiring in this electronics setup. The current `scaler_firmware/include/scaler/config.hpp` pin mapping differs and should be aligned before using that firmware. The KiCad board still has `N20_1` `PWMA` on `D25`, `N20_2` encoder phase A on `D14` and the latch switch on `D35`.)*
 
 ## Power Architecture (3 Voltage Rails)
 
@@ -64,13 +63,28 @@ If overheating or thermal shutdown occurs during real load testing, **Channels A
 
 ## Note on ToF Sensors (`VL53L0X`)
 
-Both `VL53L0X` sensors share the same I2C bus (`D21`/`D22`) and come with the **same default I2C address (`0x29`)**, which causes an address collision if both boot simultaneously.
+Both `VL53L0X` sensors share the same I2C bus (`SDA=GPIO25`, `SCL=GPIO22`) and come with the **same default I2C address (`0x29`)**, which causes an address collision if both boot simultaneously.
 
 To prevent this, their **`XSHUT`** pins are connected to **`RX2` (`GPIO16`)** and **`TX2` (`GPIO17`)**. The firmware initialization must follow this sequence:
 
 1. Pull both `XSHUT` pins **`LOW`** to keep both sensors in shutdown.
-2. Pull **Sensor 1** `XSHUT` **`HIGH`**, initialize it, and assign a new I2C address via software (e.g., `0x30`).
-3. Pull **Sensor 2** `XSHUT` **`HIGH`** and initialize it (it can remain at `0x29` or be reassigned to `0x31`).
+2. Pull the left sensor `XSHUT` (`GPIO16`) **`HIGH`**, initialize it, and assign address `0x30`.
+3. Pull the right sensor `XSHUT` (`GPIO17`) **`HIGH`**, initialize it, and assign address `0x31`.
+
+## ESP-IDF Motor and Sensor Test
+
+The flashable entry point is `prueba_electronica/main/main.c`. It controls the three DC motors and SG90, reads both VL53L0X sensors and the GY-85 (ADXL345, ITG-3205 and HMC/QMC5883 magnetometer), and publishes motor telemetry on `/motores/telemetria`. Sensor readings are sent in the existing `/prueba/log` (`std_msgs/msg/String`) topic with the `SENSORES|...` prefix.
+
+From an ESP-IDF terminal, build and flash with:
+
+```bash
+cd electronics/prueba_electronica
+idf.py set-target esp32
+idf.py build
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+Replace `/dev/ttyUSB0` with the ESP32 serial port. Run `pc_control_motores.py` from a ROS 2 terminal on the computer to see the live readings and control the motors.
 
 ## Pre-Power Precautions
 
