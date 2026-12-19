@@ -59,6 +59,12 @@ ros2 launch scaler_bringup simulation.launch.py
 
 Variantes útiles con argumentos:
 ```bash
+# Mundo normal, sin obstáculo (opción por defecto):
+ros2 launch scaler_bringup simulation.launch.py world:=stairs
+
+# Escalera con un obstáculo centrado directamente delante del robot:
+ros2 launch scaler_bringup simulation.launch.py world:=stairs_tube
+
 # Mundo vacío (suelo plano para pruebas de locomoción y salto libre):
 ros2 launch scaler_bringup simulation.launch.py world:=empty
 
@@ -80,11 +86,22 @@ Para lanzar Gazebo y la prueba en una sola terminal, ejecuta:
 ros2 launch scaler_bringup demo_test.launch.py
 ```
 
-Por defecto usa `stairs`, sin obstáculo. Para probar con el tubo usa `world:=stairs_tube`; para el obstáculo lateral, `world:=stairs_obstacle`. También puedes desactivar las interfaces gráficas:
+Por defecto usa `stairs`, sin obstáculo. Estas son las dos opciones principales para comparar la prueba:
 
 ```bash
+# Sin obstáculo
+ros2 launch scaler_bringup demo_test.launch.py world:=stairs
+
+# Obstáculo centrado directamente delante del robot
 ros2 launch scaler_bringup demo_test.launch.py world:=stairs_tube
+
+# Variante lateral: obstáculo delante solo del ToF izquierdo
 ros2 launch scaler_bringup demo_test.launch.py world:=stairs_obstacle
+```
+
+También puedes desactivar las interfaces gráficas:
+
+```bash
 ros2 launch scaler_bringup demo_test.launch.py gui:=false rviz:=false
 ```
 
@@ -223,7 +240,7 @@ check_urdf /tmp/scaler.urdf
 | `/scaler/mission/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 INIT`, `1 IDLE`, `2 APPROACH`, `3 AVOID`, `4 ALIGN`, `5 PARK`, `6 ARM`, `7 FIRE`, `8 FLIGHT`, `9 LAND_CHECK`, `10 REWIND`, `11 DONE`, `12 ERROR`) |
 | `/scaler/jump/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 UNKNOWN`, `1 LOADING`, `2 SLACKING`, `3 READY`, `4 FIRING`, `5 AIRBORNE`, `6 FAULT`) |
 
-### Prueba adicional — Validación del desfase de los sensores ToF (±10 mm)
+### Pruebas de robustez de los sensores ToF
 
 El nodo `scaler_sim_node` permite introducir errores sistemáticos independientes en los dos sensores VL53L0X para reproducir posibles desviaciones de calibración del hardware real.
 
@@ -243,6 +260,25 @@ distancia_corregida = distancia_medida + bias - calibracion
 ```
 
 La corrección se aplica únicamente a lecturas válidas y antes del filtrado.
+
+También se puede añadir ruido gaussiano independiente a cada sensor en la simulación. La desviación estándar se configura en milímetros; el ruido se toma una vez por lectura Gazebo (10 Hz), antes del filtro de la misión. Una semilla fija reproduce la misma secuencia para facilitar comparaciones. Las lecturas ruidosas se limitan al rango físico del sensor (mínimo configurado en el scan y máximo 1200 mm). Estos parámetros solo los consume `scaler_sim_node` en los modos `sim` y `auto`; el modo `twin` no se modifica.
+
+| Parámetro | Valor por defecto | Función |
+|---|---:|---|
+| `tof_noise_left_stddev_mm` | `0.0` | Desviación estándar del ruido gaussiano del ToF izquierdo (mm). |
+| `tof_noise_right_stddev_mm` | `0.0` | Desviación estándar del ruido gaussiano del ToF derecho (mm). |
+| `tof_noise_seed` | `1` | Semilla para repetir la secuencia de ruido. El sensor derecho utiliza una secuencia independiente. |
+
+Para probar ruido de 10 mm RMS en ambos sensores junto con los sesgos observados en el robot real (+10 mm izquierdo y −10 mm derecho):
+
+```bash
+ros2 launch scaler_bringup demo_test.launch.py \
+  tof_bias_left_mm:=10.0 tof_bias_right_mm:=-10.0 \
+  tof_noise_left_stddev_mm:=10.0 tof_noise_right_stddev_mm:=10.0 \
+  tof_noise_seed:=42
+```
+
+Cambia `tof_noise_seed` para repetir la prueba con otra realización aleatoria. Mantén la semilla fija al comparar resultados. Ajusta la desviación estándar si tienes mediciones del ruido real; 10 mm es solo un valor inicial de prueba, no una caracterización del VL53L0X.
 
 #### Escenario 1 — Referencia sin desfase
 
@@ -298,15 +334,30 @@ ros2 run scaler_twin scaler_sim_node --ros-args -p use_sim_time:=true \
 - La comprobación de pared plana vuelve a funcionar correctamente.
 - El yaw final en PARK debe aproximarse al obtenido en el escenario 1.
 
+#### Escenario 4 — Ruido aleatorio con sesgo compensado
+
+Mantener los sesgos de +10 mm y −10 mm y compensarlos, añadiendo ruido de 10 mm RMS a cada ToF:
+
+```bash
+ros2 launch scaler_bringup demo_test.launch.py \
+  tof_bias_left_mm:=10.0 tof_bias_right_mm:=-10.0 \
+  tof_cal_left_mm:=10.0 tof_cal_right_mm:=-10.0 \
+  tof_noise_left_stddev_mm:=10.0 tof_noise_right_stddev_mm:=10.0 \
+  tof_noise_seed:=42
+```
+
+Repite primero con la misma semilla para confirmar que la ejecución es reproducible. Después cambia solo `tof_noise_seed` y repite varias veces: las diferencias entre resultados muestran la sensibilidad de ALIGN, SCAN y el yaw final a distintas realizaciones del ruido. Compara contra el escenario 3, que usa la misma compensación y no añade ruido. Si conoces la desviación estándar medida en el robot real, úsala en lugar de 10 mm.
+
 #### Tabla de resultados
 
-| Escenario | Bias izquierdo | Bias derecho | Calibración izquierda | Calibración derecha |
-|---|---:|---:|---:|---:|
-| Referencia | 0 mm | 0 mm | 0 mm | 0 mm |
-| Desfase ±10 mm | +10 mm | -10 mm | 0 mm | 0 mm |
-| Compensado | +10 mm | -10 mm | +10 mm | -10 mm |
+| Escenario | Bias izquierdo | Bias derecho | Calibración izquierda | Calibración derecha | Ruido RMS (izq./der.) |
+|---|---:|---:|---:|---:|---:|
+| Referencia | 0 mm | 0 mm | 0 mm | 0 mm | 0 / 0 mm |
+| Desfase ±10 mm | +10 mm | -10 mm | 0 mm | 0 mm | 0 / 0 mm |
+| Compensado | +10 mm | -10 mm | +10 mm | -10 mm | 0 / 0 mm |
+| Compensado con ruido | +10 mm | -10 mm | +10 mm | -10 mm | 10 / 10 mm |
 
-**Criterio de aceptación:** el escenario compensado debe reproducir aproximadamente las lecturas, el comportamiento de ALIGN y el yaw final del escenario de referencia.
+**Criterio de comparación:** el escenario compensado sin ruido debe reproducir aproximadamente las lecturas, el comportamiento de ALIGN y el yaw final de la referencia. Con ruido, registra la variación entre semillas y comprueba si la misión completa cada fase de forma consistente.
 
 La comparación debe realizarse con el mismo mundo, condiciones iniciales y secuencia de prueba.
 

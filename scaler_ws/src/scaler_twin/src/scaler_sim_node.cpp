@@ -24,9 +24,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
+#include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include "geometry_msgs/msg/transform_stamped.hpp"
@@ -135,6 +138,14 @@ public:
     tof_bias_r_mm_ = declare_parameter<double>("tof_bias_right_mm", 0.0);
     tof_cal_l_mm_ = declare_parameter<double>("tof_cal_left_mm", 0.0);
     tof_cal_r_mm_ = declare_parameter<double>("tof_cal_right_mm", 0.0);
+    tof_noise_l_stddev_mm_ = declare_parameter<double>("tof_noise_left_stddev_mm", 0.0);
+    tof_noise_r_stddev_mm_ = declare_parameter<double>("tof_noise_right_stddev_mm", 0.0);
+    const auto tof_noise_seed = declare_parameter<int64_t>("tof_noise_seed", 1);
+    if (tof_noise_l_stddev_mm_ < 0.0 || tof_noise_r_stddev_mm_ < 0.0) {
+      throw std::invalid_argument("ToF noise standard deviations must be >= 0 mm");
+    }
+    tof_rng_l_.seed(static_cast<std::mt19937::result_type>(tof_noise_seed));
+    tof_rng_r_.seed(static_cast<std::mt19937::result_type>(tof_noise_seed + 1));
     init_sensor_timeout_s_ = declare_parameter<double>("init_sensor_timeout_s", 5.0);
 
     // Internal Gazebo actuators
@@ -164,14 +175,14 @@ public:
     gz_tof_l_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "/scaler/gz/tof_left_scan", rclcpp::SensorDataQoS(),
       [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
-        tof_l_mm_ = scan_to_mm(*m);
+        tof_l_mm_ = noisy_scan_to_mm(*m, tof_noise_l_stddev_mm_, tof_rng_l_);
         tof_l_ok_ = true;
       });
 
     gz_tof_r_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "/scaler/gz/tof_right_scan", rclcpp::SensorDataQoS(),
       [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
-        tof_r_mm_ = scan_to_mm(*m);
+        tof_r_mm_ = noisy_scan_to_mm(*m, tof_noise_r_stddev_mm_, tof_rng_r_);
         tof_r_ok_ = true;
       });
 
@@ -302,6 +313,19 @@ private:
       }
     }
     return std::isfinite(best) ? best * 1000.0 : -1.0;
+  }
+
+  static double noisy_scan_to_mm(
+    const sensor_msgs::msg::LaserScan & scan, double stddev_mm, std::mt19937 & rng)
+  {
+    const double measured_mm = scan_to_mm(scan);
+    if (measured_mm < 0.0 || stddev_mm == 0.0) {
+      return measured_mm;
+    }
+    std::normal_distribution<double> noise(0.0, stddev_mm);
+    return std::clamp(
+      measured_mm + noise(rng), static_cast<double>(scan.range_min * 1000.0),
+      static_cast<double>(cfg::TOF_MAX_MM));
   }
 
   void on_gz_imu(const sensor_msgs::msg::Imu & m)
@@ -1191,6 +1215,8 @@ private:
   double sidestep_dist_m_{0.22};
   double tof_bias_l_mm_{0.0}, tof_bias_r_mm_{0.0};
   double tof_cal_l_mm_{0.0}, tof_cal_r_mm_{0.0};
+  double tof_noise_l_stddev_mm_{0.0}, tof_noise_r_stddev_mm_{0.0};
+  std::mt19937 tof_rng_l_{1}, tof_rng_r_{2};
   double init_sensor_timeout_s_{5.0};
   bool init_load_sent_{false};
   double scan_ref_yaw_{0.0}, scan_m0_mm_{0.0}, scan_m_[2]{0.0, 0.0};

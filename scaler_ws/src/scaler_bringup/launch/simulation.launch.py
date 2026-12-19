@@ -54,6 +54,12 @@ def generate_launch_description():
                 LaunchConfiguration('tof_cal_left_mm'), value_type=float),
             'tof_cal_right_mm': ParameterValue(
                 LaunchConfiguration('tof_cal_right_mm'), value_type=float),
+            'tof_noise_left_stddev_mm': ParameterValue(
+                LaunchConfiguration('tof_noise_left_stddev_mm'), value_type=float),
+            'tof_noise_right_stddev_mm': ParameterValue(
+                LaunchConfiguration('tof_noise_right_stddev_mm'), value_type=float),
+            'tof_noise_seed': ParameterValue(
+                LaunchConfiguration('tof_noise_seed'), value_type=int),
         }],
     )
 
@@ -78,6 +84,9 @@ def generate_launch_description():
         DeclareLaunchArgument('tof_bias_right_mm', default_value='0.0'),
         DeclareLaunchArgument('tof_cal_left_mm', default_value='0.0'),
         DeclareLaunchArgument('tof_cal_right_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_left_stddev_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_right_stddev_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_seed', default_value='1'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
         gazebo,

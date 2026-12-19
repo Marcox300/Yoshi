@@ -31,6 +31,9 @@ def generate_launch_description():
             'tof_bias_right_mm': LaunchConfiguration('tof_bias_right_mm'),
             'tof_cal_left_mm': LaunchConfiguration('tof_cal_left_mm'),
             'tof_cal_right_mm': LaunchConfiguration('tof_cal_right_mm'),
+            'tof_noise_left_stddev_mm': LaunchConfiguration('tof_noise_left_stddev_mm'),
+            'tof_noise_right_stddev_mm': LaunchConfiguration('tof_noise_right_stddev_mm'),
+            'tof_noise_seed': LaunchConfiguration('tof_noise_seed'),
         }.items(),
     )
 
@@ -59,6 +62,9 @@ def generate_launch_description():
         DeclareLaunchArgument('tof_bias_right_mm', default_value='0.0'),
         DeclareLaunchArgument('tof_cal_left_mm', default_value='0.0'),
         DeclareLaunchArgument('tof_cal_right_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_left_stddev_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_right_stddev_mm', default_value='0.0'),
+        DeclareLaunchArgument('tof_noise_seed', default_value='1'),
         DeclareLaunchArgument(
             'start_on_idle', default_value='true',
             description='Automatically press the virtual start button in IDLE'),
