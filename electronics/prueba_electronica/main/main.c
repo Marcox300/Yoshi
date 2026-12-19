@@ -39,18 +39,16 @@ static const char *TAG = "motores_uros";
  *      - AIN1  -> D26 (GPIO 26)
  *      - AIN2  -> D27 (GPIO 27)
  *      - AO1/AO2 -> Motor N20_1 (M+ / M-)
- *      - ENC VCC / GND -> 3V3 / GND
- *      - ENC A -> D32 (GPIO 32)
- *      - ENC B -> D33 (GPIO 33)
+ *      - ITR9608 (una salida de pulsos): LED pin 1/anodo -> 3V3 mediante 330 Ohm;
+ *        pin 2/catodo -> GND; fototransistor pin 4/emisor -> GND;
+ *        pin 3/colector -> GPIO36/VP y pull-up externo de 10 kOhm a 3V3.
  *
  *    * Motor 2: N20_2 Derecho -> Canal B de TB6612FNG_1
  *      - PWMB  -> D18 (GPIO 18)
  *      - BIN1  -> D19 (GPIO 19)
  *      - BIN2  -> D23 (GPIO 23)
  *      - BO1/BO2 -> Motor N20_2 (M+ / M-)
- *      - ENC VCC / GND -> 3V3 / GND
- *      - ENC A -> D14 (GPIO 14)
- *      - ENC B -> D15 (GPIO 15)
+ *      - ITR9608 (una salida de pulsos): mismo circuito; colector -> GPIO34.
  *
  * 2) TB6612FNG_2 (Driver derecho en el diagrama -> Motor JGA25-370 Winch):
  *    - VM    -> +VBAT 6V (cable en Y directo desde switch/fusible bateria)
@@ -63,16 +61,19 @@ static const char *TAG = "motores_uros";
  *      - AIN1  -> D5  (GPIO 5)
  *      - AIN2  -> D2  (GPIO 2)
  *      - AO1/AO2 -> Motor JGA25-370 (M+ / M-)
- *      - ENC VCC / GND -> 3V3 (¡NUNCA 5V/6V!) / GND
- *      - ENC A -> VP  (GPIO 36)
- *      - ENC B -> VN  (GPIO 39)
+ *      - Sin encoder conectado.
  *
  * 3) Motor 4: Micro Servo SG90:
  *    - VCC (rojo)        -> Rail 5V regulado (salida OUT+ 5V del Mini 360)
  *    - GND (marron/negro)-> GND comun (protoboard / OUT- Mini 360 / ESP32)
  *    - PWM (naranja/am.) -> D13 (GPIO 13)
  *
- * 4) LED Estado micro-ROS (opcional):
+ * 4) LEDs de estado del robot:
+ *    - GPIO33 -> Resistencia 330 Ohm -> Anodo LED marcha -> Catodo a GND
+ *      (fijo al avanzar/retroceder; parpadea al girar; apagado en reposo)
+ *    - GPIO14 -> Resistencia 330 Ohm -> Anodo LED encendido -> Catodo a GND
+ *      (se activa al iniciar la aplicacion ESP32)
+ * 5) LED Estado micro-ROS (opcional, separado):
  *    - D12 (GPIO 12) -> Resistencia 330 Ohm -> Anodo LED -> Catodo a GND
  */
 
@@ -80,27 +81,22 @@ static const char *TAG = "motores_uros";
 #define PIN_M1_PWM          GPIO_NUM_21
 #define PIN_M1_IN1          GPIO_NUM_26
 #define PIN_M1_IN2          GPIO_NUM_27
-#define PIN_ENC1_A          GPIO_NUM_34   // Entrada disponible; GPIO32 se reserva para SDA
-#define PIN_ENC1_B          GPIO_NUM_33
+#define PIN_ENC1_SIGNAL     GPIO_NUM_36  // ITR9608 izquierdo (VP): colector, pulsos
 
 // --- Driver 1 (TB6612FNG_1): Canal B -> N20_2 (Derecho) ---
 #define PIN_M2_PWM          GPIO_NUM_18
 #define PIN_M2_IN1          GPIO_NUM_19
 #define PIN_M2_IN2          GPIO_NUM_23
-#define PIN_ENC2_A          GPIO_NUM_14
-#define PIN_ENC2_B          GPIO_NUM_15
+#define PIN_ENC2_SIGNAL     GPIO_NUM_34  // ITR9608 derecho: colector, pulsos
 
 // --- Driver 2 (TB6612FNG_2): Canal A -> JGA25-370 (Winch) ---
 #define PIN_M3_PWM          GPIO_NUM_4
 #define PIN_M3_IN1          GPIO_NUM_5
 #define PIN_M3_IN2          GPIO_NUM_2
-#define PIN_ENC3_A          GPIO_NUM_36   // VP
-#define PIN_ENC3_B          GPIO_NUM_39   // VN
-
-// Los encoders no están conectados; se liberan GPIO33 y GPIO14 para los LEDs.
-#define ENCODERS_ENABLED    0
-#define PIN_LED_IZQ         GPIO_NUM_33
-#define PIN_LED_DER         GPIO_NUM_14
+// Los ITR9608 son de un canal: cuentan pulsos, no detectan por sí solos el sentido.
+// Sus salidas son colector abierto; GPIO34/36 necesitan pull-up externo a 3V3.
+#define PIN_LED_MARCHA      GPIO_NUM_33
+#define PIN_LED_POWER       GPIO_NUM_14
 
 // --- Micro Servo SG90 ---
 #define PIN_SERVO           GPIO_NUM_13
@@ -203,12 +199,12 @@ typedef struct {
     gpio_num_t pin_in1;
     gpio_num_t pin_in2;
     ledc_channel_t ledc_ch;
-    gpio_num_t pin_enc_a;
-    gpio_num_t pin_enc_b;
+    gpio_num_t pin_encoder_signal;
+    bool encoder_enabled;
     pcnt_unit_handle_t pcnt;
     volatile bool invert;
     volatile int current_pct;
-    volatile int32_t ticks_per_sec;
+    volatile int32_t pulses_per_sec;
 } dc_motor_hw_t;
 
 static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
@@ -218,12 +214,12 @@ static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
         .pin_in1       = PIN_M1_IN1,
         .pin_in2       = PIN_M1_IN2,
         .ledc_ch       = M1_LEDC_CHANNEL,
-        .pin_enc_a     = PIN_ENC1_A,
-        .pin_enc_b     = PIN_ENC1_B,
+        .pin_encoder_signal = PIN_ENC1_SIGNAL,
+        .encoder_enabled = true,
         .pcnt          = NULL,
         .invert        = M1_DEFAULT_INVERT,
         .current_pct   = 0,
-        .ticks_per_sec = 0,
+        .pulses_per_sec = 0,
     },
     [IDX_N20_R] = {
         .name          = "N20_2(Der)",
@@ -231,12 +227,12 @@ static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
         .pin_in1       = PIN_M2_IN1,
         .pin_in2       = PIN_M2_IN2,
         .ledc_ch       = M2_LEDC_CHANNEL,
-        .pin_enc_a     = PIN_ENC2_A,
-        .pin_enc_b     = PIN_ENC2_B,
+        .pin_encoder_signal = PIN_ENC2_SIGNAL,
+        .encoder_enabled = true,
         .pcnt          = NULL,
         .invert        = M2_DEFAULT_INVERT,
         .current_pct   = 0,
-        .ticks_per_sec = 0,
+        .pulses_per_sec = 0,
     },
     [IDX_JGA25] = {
         .name          = "JGA25(Winch)",
@@ -244,12 +240,11 @@ static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
         .pin_in1       = PIN_M3_IN1,
         .pin_in2       = PIN_M3_IN2,
         .ledc_ch       = M3_LEDC_CHANNEL,
-        .pin_enc_a     = PIN_ENC3_A,
-        .pin_enc_b     = PIN_ENC3_B,
+        .encoder_enabled = false,
         .pcnt          = NULL,
         .invert        = M3_DEFAULT_INVERT,
         .current_pct   = 0,
-        .ticks_per_sec = 0,
+        .pulses_per_sec = 0,
     },
 };
 
@@ -285,7 +280,10 @@ static int clamp_deg(int deg)
 
 static void encoder_unit_init(dc_motor_hw_t *m)
 {
-#if ENCODERS_ENABLED
+    if (!m->encoder_enabled) {
+        return;
+    }
+
     pcnt_unit_config_t unit_cfg = {
         .high_limit = PCNT_HIGH_LIMIT,
         .low_limit  = PCNT_LOW_LIMIT,
@@ -298,33 +296,17 @@ static void encoder_unit_init(dc_motor_hw_t *m)
     };
     ESP_ERROR_CHECK(pcnt_unit_set_glitch_filter(m->pcnt, &filter_cfg));
 
-    pcnt_chan_config_t chan_a_cfg = {
-        .edge_gpio_num  = m->pin_enc_a,
-        .level_gpio_num = m->pin_enc_b,
+    pcnt_chan_config_t chan_cfg = {
+        .edge_gpio_num  = m->pin_encoder_signal,
+        .level_gpio_num = -1,
     };
-    pcnt_channel_handle_t chan_a = NULL;
-    ESP_ERROR_CHECK(pcnt_new_channel(m->pcnt, &chan_a_cfg, &chan_a));
+    pcnt_channel_handle_t chan = NULL;
+    ESP_ERROR_CHECK(pcnt_new_channel(m->pcnt, &chan_cfg, &chan));
 
-    pcnt_chan_config_t chan_b_cfg = {
-        .edge_gpio_num  = m->pin_enc_b,
-        .level_gpio_num = m->pin_enc_a,
-    };
-    pcnt_channel_handle_t chan_b = NULL;
-    ESP_ERROR_CHECK(pcnt_new_channel(m->pcnt, &chan_b_cfg, &chan_b));
-
-    // Decodificacion en cuadratura x4
-    ESP_ERROR_CHECK(pcnt_channel_set_edge_action(chan_a,
-                                                 PCNT_CHANNEL_EDGE_ACTION_DECREASE,
-                                                 PCNT_CHANNEL_EDGE_ACTION_INCREASE));
-    ESP_ERROR_CHECK(pcnt_channel_set_level_action(chan_a,
-                                                  PCNT_CHANNEL_LEVEL_ACTION_KEEP,
-                                                  PCNT_CHANNEL_LEVEL_ACTION_INVERSE));
-    ESP_ERROR_CHECK(pcnt_channel_set_edge_action(chan_b,
+    // Un canal ITR9608: un flanco ascendente por hueco del disco (20 por vuelta).
+    ESP_ERROR_CHECK(pcnt_channel_set_edge_action(chan,
                                                  PCNT_CHANNEL_EDGE_ACTION_INCREASE,
-                                                 PCNT_CHANNEL_EDGE_ACTION_DECREASE));
-    ESP_ERROR_CHECK(pcnt_channel_set_level_action(chan_b,
-                                                  PCNT_CHANNEL_LEVEL_ACTION_KEEP,
-                                                  PCNT_CHANNEL_LEVEL_ACTION_INVERSE));
+                                                 PCNT_CHANNEL_EDGE_ACTION_HOLD));
 
     ESP_ERROR_CHECK(pcnt_unit_add_watch_point(m->pcnt, PCNT_HIGH_LIMIT));
     ESP_ERROR_CHECK(pcnt_unit_add_watch_point(m->pcnt, PCNT_LOW_LIMIT));
@@ -332,19 +314,16 @@ static void encoder_unit_init(dc_motor_hw_t *m)
     ESP_ERROR_CHECK(pcnt_unit_enable(m->pcnt));
     ESP_ERROR_CHECK(pcnt_unit_clear_count(m->pcnt));
     ESP_ERROR_CHECK(pcnt_unit_start(m->pcnt));
-#else
-    (void)m;
-#endif
 }
 
-static int32_t encoder_get_ticks(int idx)
+static int32_t encoder_get_pulses(int idx)
 {
     if (idx < 0 || idx >= NUM_DC_MOTORS || s_motors[idx].pcnt == NULL) {
         return 0;
     }
     int count = 0;
     pcnt_unit_get_count(s_motors[idx].pcnt, &count);
-    return s_motors[idx].invert ? -(int32_t)count : (int32_t)count;
+    return (int32_t)count;
 }
 
 static void encoders_reset(void)
@@ -354,7 +333,7 @@ static void encoders_reset(void)
             pcnt_unit_clear_count(s_motors[i].pcnt);
         }
     }
-    uros_logf(TAG, "Encoders N20_1, N20_2 y JGA25 puestos a 0");
+    uros_logf(TAG, "Contadores de pulsos ITR9608 izquierdo/derecho puestos a 0");
 }
 
 static void servo_hw_apply_deg(int deg)
@@ -394,22 +373,23 @@ static void motors_and_servo_hw_init(void)
     ESP_ERROR_CHECK(gpio_config(&dir_cfg));
 
     gpio_config_t led_cfg = {
-        .pin_bit_mask = (1ULL << PIN_LED_IZQ) | (1ULL << PIN_LED_DER),
+        .pin_bit_mask = (1ULL << PIN_LED_MARCHA) | (1ULL << PIN_LED_POWER),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&led_cfg));
-    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_IZQ, 0));
-    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_DER, 0));
+    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_MARCHA, 0));
+    // LED de encendido: queda activo desde que arranca la aplicación.
+    ESP_ERROR_CHECK(gpio_set_level(PIN_LED_POWER, 1));
 
     for (int i = 0; i < NUM_DC_MOTORS; i++) {
         gpio_set_level(s_motors[i].pin_in1, 0);
         gpio_set_level(s_motors[i].pin_in2, 0);
     }
 
-    // 2. Timer 0 LEDC (20 kHz, 10 bits) para los 3 motores DC + sus 3 encoders PCNT
+    // 2. Timer 0 LEDC para los 3 motores; PCNT solo cuenta los dos ITR9608 de rueda.
     ledc_timer_config_t dc_timer_cfg = {
         .speed_mode      = MOTOR_LEDC_MODE,
         .duty_resolution = MOTOR_LEDC_BITS,
@@ -601,9 +581,9 @@ static void motor_ctrl_task(void *arg)
                 if (!prev_braked || cur_l != 0 || cur_r != 0 || cur_w != 0) {
                     uros_logf(TAG, "[%s] FRENO ACTIVO (3 motores DC) | Enc1=%ld Enc2=%ld EncW=%ld",
                               cmd.source,
-                              (long)encoder_get_ticks(IDX_N20_L),
-                              (long)encoder_get_ticks(IDX_N20_R),
-                              (long)encoder_get_ticks(IDX_JGA25));
+                              (long)encoder_get_pulses(IDX_N20_L),
+                              (long)encoder_get_pulses(IDX_N20_R),
+                              (long)encoder_get_pulses(IDX_JGA25));
                 }
                 cur_l = cur_r = cur_w = 0;
                 prev_braked = true;
@@ -618,9 +598,9 @@ static void motor_ctrl_task(void *arg)
                 if (prev_braked || cur_l != 0 || cur_r != 0 || cur_w != 0) {
                     uros_logf(TAG, "[%s] PARADO (coast) | Enc1=%ld Enc2=%ld EncW=%ld",
                               cmd.source,
-                              (long)encoder_get_ticks(IDX_N20_L),
-                              (long)encoder_get_ticks(IDX_N20_R),
-                              (long)encoder_get_ticks(IDX_JGA25));
+                              (long)encoder_get_pulses(IDX_N20_L),
+                              (long)encoder_get_pulses(IDX_N20_R),
+                              (long)encoder_get_pulses(IDX_JGA25));
                 }
                 cur_l = cur_r = cur_w = 0;
                 prev_braked = false;
@@ -634,7 +614,7 @@ static void motor_ctrl_task(void *arg)
                     watchdog_active = false;
                 }
                 uros_logf(TAG, "[%s] FRENO WINCH JGA25 | EncW=%ld",
-                          cmd.source, (long)encoder_get_ticks(IDX_JGA25));
+                          cmd.source, (long)encoder_get_pulses(IDX_JGA25));
                 continue;
             }
 
@@ -664,9 +644,9 @@ static void motor_ctrl_task(void *arg)
                 if (!any_moving) {
                     uros_logf(TAG, "[%s] PARADO (coast) | Enc1=%ld Enc2=%ld EncW=%ld",
                               cmd.source,
-                              (long)encoder_get_ticks(IDX_N20_L),
-                              (long)encoder_get_ticks(IDX_N20_R),
-                              (long)encoder_get_ticks(IDX_JGA25));
+                              (long)encoder_get_pulses(IDX_N20_L),
+                              (long)encoder_get_pulses(IDX_N20_R),
+                              (long)encoder_get_pulses(IDX_JGA25));
                 } else {
                     uros_logf(TAG, "[%s] %s -> Izq=%+d%% Der=%+d%% Winch=%+d%% | SG90=%d",
                               cmd.source,
@@ -1111,9 +1091,9 @@ static void sensors_task(void *arg)
 }
 
 // Segundo publisher micro-ROS: /motores/telemetria (geometry_msgs/msg/Twist)
-//   linear.x  = ticks N20_1 (Izq)
-//   linear.y  = ticks N20_2 (Der)
-//   linear.z  = ticks JGA25-370 (Winch)
+//   linear.x  = pulsos ITR9608 N20_1 (Izq)
+//   linear.y  = pulsos ITR9608 N20_2 (Der)
+//   linear.z  = 0 (JGA25-370 sin encoder)
 //   angular.x = PWM% N20_1 (Izq)
 //   angular.y = PWM% N20_2 (Der)
 //   angular.z = servo_deg * 1000 + (PWM% JGA25-370 + 500)
@@ -1134,48 +1114,100 @@ static rcl_ret_t telemetria_pub_tick(rcl_publisher_t *pub)
     int servo_code = s_servo_deg;
     int winch_pct  = clamp_pct(s_motors[IDX_JGA25].current_pct);
 
-    msg.linear.x  = (double)encoder_get_ticks(IDX_N20_L);
-    msg.linear.y  = (double)encoder_get_ticks(IDX_N20_R);
-    msg.linear.z  = (double)encoder_get_ticks(IDX_JGA25);
+    msg.linear.x  = (double)encoder_get_pulses(IDX_N20_L);
+    msg.linear.y  = (double)encoder_get_pulses(IDX_N20_R);
+    msg.linear.z  = (double)encoder_get_pulses(IDX_JGA25);
     msg.angular.x = (double)s_motors[IDX_N20_L].current_pct;
     msg.angular.y = (double)s_motors[IDX_N20_R].current_pct;
     msg.angular.z = (double)(servo_code * 1000 + (winch_pct + 500));
     return rcl_publish(pub, &msg, NULL);
 }
 
-// Tarea FreeRTOS de monitorizacion de los 3 encoders
+// Tarea FreeRTOS de monitorizacion de pulsos ITR9608
 static void encoder_monitor_task(void *arg)
 {
     (void)arg;
-    int32_t prev_t[NUM_DC_MOTORS] = {0, 0, 0};
+    int32_t prev_pulses[NUM_DC_MOTORS] = {0, 0, 0};
+    int sample_div = 0;
     int log_div = 0;
+    int left_level = gpio_get_level(PIN_ENC1_SIGNAL);
+    int right_level = gpio_get_level(PIN_ENC2_SIGNAL);
+    uint32_t left_raw_edges = 0;
+    uint32_t right_raw_edges = 0;
 
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(250));
-        bool activity = false;
-        int32_t now_t[NUM_DC_MOTORS];
+        // Muestrear rapido los GPIO mientras PCNT cuenta por hardware. Esto
+        // permite distinguir una señal que no cambia de un fallo de PCNT.
+        vTaskDelay(pdMS_TO_TICKS(1));
+        int next_left_level = gpio_get_level(PIN_ENC1_SIGNAL);
+        int next_right_level = gpio_get_level(PIN_ENC2_SIGNAL);
+        if (next_left_level != left_level) {
+            left_raw_edges++;
+            left_level = next_left_level;
+        }
+        if (next_right_level != right_level) {
+            right_raw_edges++;
+            right_level = next_right_level;
+        }
 
+        sample_div++;
+        if (sample_div < 250) {
+            continue;
+        }
+        sample_div = 0;
+
+        int32_t now_pulses[NUM_DC_MOTORS];
         for (int i = 0; i < NUM_DC_MOTORS; i++) {
-            now_t[i] = encoder_get_ticks(i);
-            int32_t d = now_t[i] - prev_t[i];
-            prev_t[i] = now_t[i];
-            s_motors[i].ticks_per_sec = d * 4;
-            if (d != 0 || s_motors[i].current_pct != 0) {
-                activity = true;
-            }
+            now_pulses[i] = encoder_get_pulses(i);
+            int32_t d = now_pulses[i] - prev_pulses[i];
+            prev_pulses[i] = now_pulses[i];
+            s_motors[i].pulses_per_sec = d * 4;
         }
 
         log_div++;
-        if (log_div >= 4) { // cada 1 s si hay actividad
+        if (log_div >= 4) { // diagnóstico una vez por segundo
             log_div = 0;
-            if (activity) {
+            if (s_motors[IDX_N20_L].current_pct != 0 ||
+                s_motors[IDX_N20_R].current_pct != 0 ||
+                left_raw_edges != 0 || right_raw_edges != 0) {
                 uros_logf(TAG,
-                          "[Estado] Izq=%+4d%%(%ldt) | Der=%+4d%%(%ldt) | Winch=%+4d%%(%ldt) | SG90=%d",
-                          s_motors[IDX_N20_L].current_pct, (long)now_t[IDX_N20_L],
-                          s_motors[IDX_N20_R].current_pct, (long)now_t[IDX_N20_R],
-                          s_motors[IDX_JGA25].current_pct, (long)now_t[IDX_JGA25],
-                          s_servo_deg);
+                          "[ENC_DIAG] GPIO36=%d flancos=%lu PCNT=%ld | GPIO34=%d flancos=%lu PCNT=%ld",
+                          left_level, (unsigned long)left_raw_edges,
+                          (long)now_pulses[IDX_N20_L],
+                          right_level, (unsigned long)right_raw_edges,
+                          (long)now_pulses[IDX_N20_R]);
             }
+            left_raw_edges = 0;
+            right_raw_edges = 0;
+        }
+    }
+}
+
+// LED de marcha: fijo al avanzar/retroceder y parpadeando cuando las órdenes
+// de las dos ruedas difieren (giro o trayectoria curva). Se apaga en reposo.
+static void motion_led_task(void *arg)
+{
+    (void)arg;
+    bool led_on = false;
+
+    while (1) {
+        int left_pct = s_motors[IDX_N20_L].current_pct;
+        int right_pct = s_motors[IDX_N20_R].current_pct;
+        bool moving = (left_pct != 0 || right_pct != 0);
+        bool turning = moving && (left_pct != right_pct);
+
+        if (!moving) {
+            led_on = false;
+            gpio_set_level(PIN_LED_MARCHA, 0);
+            vTaskDelay(pdMS_TO_TICKS(100));
+        } else if (!turning) {
+            led_on = true;
+            gpio_set_level(PIN_LED_MARCHA, 1);
+            vTaskDelay(pdMS_TO_TICKS(100));
+        } else {
+            led_on = !led_on;
+            gpio_set_level(PIN_LED_MARCHA, led_on ? 1 : 0);
+            vTaskDelay(pdMS_TO_TICKS(250));
         }
     }
 }
@@ -1269,16 +1301,16 @@ static void console_task(void *arg)
 void app_main(void)
 {
     ESP_LOGI(TAG, "=== Control Remoto 4 Motores + 2 Drivers TB6612FNG (FreeRTOS + micro-ROS) ===");
-    ESP_LOGI(TAG, "TB6612FNG_1 Canal A (N20_1 Izq) : PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | Enc A=GPIO%d, B=GPIO%d",
-             PIN_M1_PWM, PIN_M1_IN1, PIN_M1_IN2, PIN_ENC1_A, PIN_ENC1_B);
-    ESP_LOGI(TAG, "TB6612FNG_1 Canal B (N20_2 Der) : PWMB=GPIO%d, BIN1=GPIO%d, BIN2=GPIO%d | Enc A=GPIO%d, B=GPIO%d",
-             PIN_M2_PWM, PIN_M2_IN1, PIN_M2_IN2, PIN_ENC2_A, PIN_ENC2_B);
-    ESP_LOGI(TAG, "TB6612FNG_2 Canal A (JGA25 Winch): PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | Enc A=GPIO%d(VP), B=GPIO%d(VN)",
-             PIN_M3_PWM, PIN_M3_IN1, PIN_M3_IN2, PIN_ENC3_A, PIN_ENC3_B);
+    ESP_LOGI(TAG, "TB6612FNG_1 Canal A (N20_1 Izq) : PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | ITR9608 OUT=GPIO%d(VP)",
+             PIN_M1_PWM, PIN_M1_IN1, PIN_M1_IN2, PIN_ENC1_SIGNAL);
+    ESP_LOGI(TAG, "TB6612FNG_1 Canal B (N20_2 Der) : PWMB=GPIO%d, BIN1=GPIO%d, BIN2=GPIO%d | ITR9608 OUT=GPIO%d",
+             PIN_M2_PWM, PIN_M2_IN1, PIN_M2_IN2, PIN_ENC2_SIGNAL);
+    ESP_LOGI(TAG, "TB6612FNG_2 Canal A (JGA25 Winch): PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | sin encoder",
+             PIN_M3_PWM, PIN_M3_IN1, PIN_M3_IN2);
     ESP_LOGI(TAG, "Micro Servo SG90                : PWM=GPIO%d (50 Hz, apagado al arrancar)",
              PIN_SERVO);
-    ESP_LOGI(TAG, "LED izquierdo GPIO%d; LED derecho GPIO%d; encoders desactivados",
-             PIN_LED_IZQ, PIN_LED_DER);
+    ESP_LOGI(TAG, "LED marcha GPIO%d; LED encendido GPIO%d; ITR9608: 1 salida de pulsos, sin cuadratura",
+             PIN_LED_MARCHA, PIN_LED_POWER);
 
     s_motor_cmd_q = xQueueCreate(1, sizeof(motor_cmd_t));
     s_servo_cmd_q = xQueueCreate(1, sizeof(servo_cmd_t));
@@ -1313,6 +1345,7 @@ void app_main(void)
     xTaskCreate(motor_ctrl_task, "motor_ctrl", 4096, NULL, 6, NULL);
     xTaskCreate(servo_ctrl_task, "servo_ctrl", 3072, NULL, 5, NULL);
     xTaskCreate(encoder_monitor_task, "enc_mon", 3072, NULL, 4, NULL);
+    xTaskCreate(motion_led_task, "motion_led", 2048, NULL, 3, NULL);
     xTaskCreate(console_task, "usb_console", 4096, NULL, 4, NULL);
 
     uros_helper_cfg_t uros_cfg = {

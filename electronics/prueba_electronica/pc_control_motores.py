@@ -1,9 +1,9 @@
 #!/usr/bin/python3
 """
 Control remoto por teclado en ROS 2 para los 4 motores de la ESP32 (micro-ROS + FreeRTOS):
-  - TB6612FNG_1 Canal A: N20_1 Izquierdo  (D21/D26/D27 | Enc D32/D33)
-  - TB6612FNG_1 Canal B: N20_2 Derecho    (D18/D19/D23 | Enc D14/D15)
-  - TB6612FNG_2 Canal A: JGA25-370 Winch  (D4/D5/D2    | Enc VP=36 / VN=39)
+  - TB6612FNG_1 Canal A: N20_1 Izquierdo  (D21/D26/D27 | ITR9608 OUT GPIO36/VP)
+  - TB6612FNG_1 Canal B: N20_2 Derecho    (D18/D19/D23 | ITR9608 OUT GPIO34)
+  - TB6612FNG_2 Canal A: JGA25-370 Winch  (D4/D5/D2    | sin encoder)
   - Micro Servo SG90   : PWM 50 Hz        (D13)
 
 Publica:
@@ -15,7 +15,7 @@ Publica:
       * stop, brake, wstop, wbrake, servo <0..180|off|+N|-N>, sweep, zero, inv1, inv2, inv3
 
 Escucha:
-  - /motores/telemetria (geometry_msgs/msg/Twist): PWM%, ticks, ticks/s y angulo SG90
+  - /motores/telemetria (geometry_msgs/msg/Twist): PWM%, pulsos ITR9608, pulsos/s y angulo SG90
   - /prueba/log         (std_msgs/msg/String):     estado y telemetria I2C (ToF + MPU6050)
 
 Uso:
@@ -51,6 +51,7 @@ from std_msgs.msg import String
 HOLD_TIMEOUT_S = 0.65
 PUBLISH_HZ = 20.0
 SERVO_OFF_CODE = 999
+ENCODER_HOLES_PER_REV = 20  # Un flanco ascendente contado por cada hueco
 
 
 class TeleopMotoresNode(Node):
@@ -95,12 +96,12 @@ class TeleopMotoresNode(Node):
         # Telemetria recibida de la ESP32
         self.esp_connected = False
         self.last_rx_time = 0.0
-        self.ticks_izq = 0
-        self.ticks_der = 0
-        self.ticks_winch = 0
-        self.tps_izq = 0
-        self.tps_der = 0
-        self.tps_winch = 0
+        self.pulses_izq = 0
+        self.pulses_der = 0
+        self.pulses_winch = 0
+        self.pps_izq = 0
+        self.pps_der = 0
+        self.pps_winch = 0
         self._rate_t0 = 0.0
         self._rate_prev = (0, 0, 0)
 
@@ -123,9 +124,9 @@ class TeleopMotoresNode(Node):
 
     def cb_telemetria(self, msg: Twist):
         now = time.monotonic()
-        t_l = int(round(msg.linear.x))
-        t_r = int(round(msg.linear.y))
-        t_w = int(round(msg.linear.z))
+        pulse_l = int(round(msg.linear.x))
+        pulse_r = int(round(msg.linear.y))
+        pulse_w = int(round(msg.linear.z))
         p_l = int(round(msg.angular.x))
         p_r = int(round(msg.angular.y))
 
@@ -141,9 +142,9 @@ class TeleopMotoresNode(Node):
         with self.lock:
             self.esp_connected = True
             self.last_rx_time = now
-            self.ticks_izq = t_l
-            self.ticks_der = t_r
-            self.ticks_winch = t_w
+            self.pulses_izq = pulse_l
+            self.pulses_der = pulse_r
+            self.pulses_winch = pulse_w
             self.pwm_izq = p_l
             self.pwm_der = p_r
             self.pwm_winch = p_w
@@ -153,16 +154,16 @@ class TeleopMotoresNode(Node):
 
             if self._rate_t0 == 0.0:
                 self._rate_t0 = now
-                self._rate_prev = (t_l, t_r, t_w)
+                self._rate_prev = (pulse_l, pulse_r, pulse_w)
             else:
                 dt = now - self._rate_t0
                 if dt >= 0.25:
                     pl, pr, pw = self._rate_prev
-                    self.tps_izq = int(round((t_l - pl) / dt))
-                    self.tps_der = int(round((t_r - pr) / dt))
-                    self.tps_winch = int(round((t_w - pw) / dt))
+                    self.pps_izq = int(round((pulse_l - pl) / dt))
+                    self.pps_der = int(round((pulse_r - pr) / dt))
+                    self.pps_winch = int(round((pulse_w - pw) / dt))
                     self._rate_t0 = now
-                    self._rate_prev = (t_l, t_r, t_w)
+                    self._rate_prev = (pulse_l, pulse_r, pulse_w)
 
     def cb_log(self, msg: String):
         stamp = time.strftime("%H:%M:%S")
@@ -322,8 +323,8 @@ class TeleopMotoresNode(Node):
             speed = self.speed_pct
             action = self.action_label
             pwm_l, pwm_r, pwm_w = self.pwm_izq, self.pwm_der, self.pwm_winch
-            t_l, t_r, t_w = self.ticks_izq, self.ticks_der, self.ticks_winch
-            v_l, v_r, v_w = self.tps_izq, self.tps_der, self.tps_winch
+            p_l, p_r = self.pulses_izq, self.pulses_der
+            v_l, v_r = self.pps_izq, self.pps_der
             s_deg = self.servo_rx_deg
             recent_logs = list(self.logs)
             sensor_fresh = self.sensor_rx_time > 0 and (time.monotonic() - self.sensor_rx_time) <= 2.5
@@ -336,6 +337,10 @@ class TeleopMotoresNode(Node):
             mx, my, mz = self.mag_ut
 
         servo_txt = "LIBRE (PWM off)" if s_deg == SERVO_OFF_CODE else f"{s_deg:3d}°"
+        rev_l = p_l / ENCODER_HOLES_PER_REV
+        rev_r = p_r / ENCODER_HOLES_PER_REV
+        rpm_l = v_l * 60.0 / ENCODER_HOLES_PER_REV
+        rpm_r = v_r * 60.0 / ENCODER_HOLES_PER_REV
         tof_l_txt = f"{tof_l} mm" if sensor_fresh and tof_l >= 0 else "sin lectura"
         tof_r_txt = f"{tof_r} mm" if sensor_fresh and tof_r >= 0 else "sin lectura"
         imu_txt = (f"A=({ax:+.2f}, {ay:+.2f}, {az:+.2f}) g | "
@@ -358,9 +363,10 @@ class TeleopMotoresNode(Node):
             "    [1] / [2] / [3]    Invertir M1 / M2 / M3   [M] Modo Puls/Fijo [Z] Reset enc [Q] Salir",
             "-" * 80,
             "  Telemetria en vivo (/motores/telemetria):",
-            f"    TB6612_1 ChA (N20_1 Izq - D21/D26/D27 | Enc D32/D33): PWM={pwm_l:+4d}% | Enc={t_l:8d} t ({v_l:+6d} t/s)",
-            f"    TB6612_1 ChB (N20_2 Der - D18/D19/D23 | Enc D14/D15): PWM={pwm_r:+4d}% | Enc={t_r:8d} t ({v_r:+6d} t/s)",
-            f"    TB6612_2 ChA (JGA25 Win - D4/D5/D2    | Enc VP/VN)  : PWM={pwm_w:+4d}% | Enc={t_w:8d} t ({v_w:+6d} t/s)",
+            "    ITR9608: un canal; cuenta pulsos y no detecta el sentido de giro",
+            f"    TB6612_1 ChA (N20_1 Izq - GPIO36/VP): PWM={pwm_l:+4d}% | Pulsos={p_l:7d} Vueltas={rev_l:6.2f} RPM={rpm_l:6.1f}",
+            f"    TB6612_1 ChB (N20_2 Der - GPIO34)   : PWM={pwm_r:+4d}% | Pulsos={p_r:7d} Vueltas={rev_r:6.2f} RPM={rpm_r:6.1f}",
+            f"    TB6612_2 ChA (JGA25 Win - sin encoder)    : PWM={pwm_w:+4d}% | sin lectura de pulsos",
             f"    Micro Servo  (SG90      - D13 | Rail 5V Mini 360)   : Angulo={servo_txt}",
             "  Sensores I2C (/prueba/log, actualización continua):",
             f"    VL53L0X izquierdo (0x30, XSHUT GPIO16) : {tof_l_txt}",

@@ -38,4 +38,8 @@ idf.py -DPRUEBA_SENSOR=principal build
 idf.py -DPRUEBA_SENSOR=principal -p /dev/ttyUSB0 flash monitor
 ```
 
-Cada VL53L0X se prueba solo en su dirección inicial `0x29`; mantén apagado/desconectado el otro ToF durante esa prueba. Todos los sensores comparten SDA en GPIO32 y SCL en GPIO22, además de GND común. GPIO32 queda reservado para SDA; la entrada A del encoder N20 izquierdo pasa a GPIO34 (solo entrada). Alimenta el pin `3.3V` de la placa desde 3V3 del ESP32 y deja `VCC_IN` sin conectar.
+Cada VL53L0X se prueba solo en su dirección inicial `0x29`; mantén apagado/desconectado el otro ToF durante esa prueba. Los sensores I2C comparten SDA GPIO32, SCL GPIO22 y GND común.
+
+En el firmware `principal`, cada ITR9608 cuenta pulsos de una rueda y usa una sola entrada: colector del izquierdo a GPIO36 (marcado `VP` en muchas placas) y colector del derecho a GPIO34; cada colector necesita un pull-up externo de 10 kΩ a 3V3. En cada ITR9608 conecta el ánodo del LED IR (pin 1) a 3V3 mediante 330 Ω, el cátodo (pin 2) a GND y el emisor del fototransistor (pin 4) a GND. GPIO34 y GPIO36 son solo entradas y no tienen pull-up interno. Con 20 huecos, el monitor convierte 20 pulsos en una vuelta del disco y calcula RPM; un ITR9608 por rueda no proporciona cuadratura ni detecta por sí solo el sentido. GPIO25 no se usa.
+
+LEDs de estado del robot en el firmware `principal` (cada LED lleva su propia resistencia de 330 Ω en serie, con el cátodo a GND): GPIO33 es el LED de marcha, fijo al avanzar/retroceder y parpadeando cuando las órdenes de las ruedas indican giro; GPIO14 es el LED de encendido y se activa al iniciar la aplicación ESP32. El LED opcional de estado micro-ROS continúa en GPIO12.
