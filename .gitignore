@@ -10,3 +10,4 @@ docs/analysis/simulation_results/*.mp4
 docs/analysis/simulation_results/*.png
 ref/
 src/urdf_visualizer/
+.vscode
