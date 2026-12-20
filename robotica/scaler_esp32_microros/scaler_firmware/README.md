@@ -13,26 +13,24 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
 
 | Conexión | GPIO |
 |---|---|
-| TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | **14** / 26 / 27 |
+| TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | **21** / 26 / 27 |
 | TB6612FNG_1, N20_2 derecho: PWMB / BIN1 / BIN2 | 18 / 19 / 23 |
 | TB6612FNG_2, winch JGA25-370: PWMA / AIN1 / AIN2 | 4 / 5 / 2 |
-| Encoder N20_1: A / B | 32 / 33 |
-| Encoder N20_2: A / B | **35** / 15 |
+| Encoder N20_1: A / B | **34** / 33 |
+| Encoder N20_2: A / B | 14 / 15 |
 | Encoder JGA25-370: A / B | 36 / 39 |
 | SG90: señal | 13 |
-| I2C (2 ToF + MPU6050): SDA / SCL | 21 / 22 |
+| I2C (2 ToF + MPU6050): SDA / SCL | **32** / 22 |
 | XSHUT ToF 1 / ToF 2 | 16 / 17 |
-| KW12-3 (pull-up externo 4,7k) | 34 |
+| KW12-3 (final de carrera) | Sin asignar (`GPIO_NUM_NC`) |
 | LED de estado | 12 |
 | Inicio / parada: botón BOOT de la placa | **0** |
 
-- El **botón** estaba en el 23, que ahora es BIN2; por eso se usa BOOT. GPIO25 queda libre.
+- El pinout sigue `electronics/prueba_electronica/tests/dos_motores_uros_main.c`. El **botón** usa BOOT (GPIO0), porque GPIO23 es BIN2.
 - Drivers: VCC y STBY a 3,3 V, VM a la batería, GND común. El canal B de TB6612FNG_2 va sin conectar.
-- GPIO34, 35, 36 y 39 no tienen pull-up interno. Pon 4,7k a 3,3 V en el 35 (encoder N20_2, fase A), y también en 36/39
+- GPIO34, 36 y 39 no tienen pull-up interno. Pon 4,7k a 3,3 V en GPIO34 (encoder N20_1, fase A), y también en 36/39
   si el encoder del JGA es de colector abierto. Alimenta los encoders a 3,3 V, nunca a 5 V.
-- Al arrancar, el ESP32 saca pulsos por GPIO14; el motor no gira porque AIN1/AIN2 están a nivel bajo.
-- `electronics/prueba_electronica` usa otros pines (PWMA en 25, encoder N20_2 A en 14): cámbialos antes de usar esa
-  prueba con este cableado.
+- El final de carrera no está conectado ni se lee por ahora. El mecanismo se considera cargado al arrancar; las cargas posteriores usan `WINCH_LOAD_FIXED_MS`.
 
 ### Comprobar los encoders (patas en el aire)
 1. Con duty positivo, `crank_l` y `crank_r` en `joint_states` deben **subir**. Si bajan, cambia `ENC_L_INVERT` /
@@ -42,7 +40,7 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
 
 ## Uso
 - Boton BOOT de la placa (GPIO 0; `START_PIN` en config). No lo mantengas pulsado al encender. Pulsar en IDLE inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia.
-- Winch por tiempo + microswitch: `WINCH_USE_SWITCH=true` tensa hasta el click del KW12-3 (con timeout); `false` tensa `WINCH_LOAD_FIXED_MS`. En ambos casos se afloja `WINCH_SLACK_MS`. Calcula estos tiempos a mano en banco. Su encoder no controla nada todavía: el log `jump` muestra los ticks de cada fase para calibrar.
+- El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. El encoder del winch no controla nada todavía: el log `jump` muestra los ticks de cada fase para calibrar.
 - Para tu propio control desde main: `robot.autoMission = false`.
 
 - Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.

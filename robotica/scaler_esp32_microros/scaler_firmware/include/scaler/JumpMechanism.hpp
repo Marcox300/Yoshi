@@ -34,7 +34,7 @@ private:
     Encoder& enc_;
     Servo& servo_;
     LimitSwitch& sw_;
-    JumpState st_ = JumpState::UNKNOWN;
+    JumpState st_ = JumpState::READY;  // el mecanismo arranca cargado
     uint32_t t0_ = 0;
     int32_t ticks0_ = 0;           // encoder del winch al entrar en el estado
     int retries_ = 0;

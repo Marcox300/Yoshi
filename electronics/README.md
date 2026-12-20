@@ -6,6 +6,8 @@ Electronic design and wiring for the robot, divided into the breadboard prototyp
 
 - `fritzing/`: Breadboard wiring diagram (`montaje_fritzing.fzz`, with all custom parts embedded).
 - `kicad/`: Schematic and PCB project (`Montaje.kicad_pro`, `.kicad_sch`, `.kicad_pcb`).
+- `prueba_electronica/`: ESP-IDF project for the active electronics tests.
+- `pruebas_realizadas/`: archived copy of the test project, preserved as it was during repository reorganization.
 
 ![Breadboard Wiring Diagram](fritzing/montaje_fritzing.png)
 
@@ -15,17 +17,17 @@ Electronic design and wiring for the robot, divided into the breadboard prototyp
 | :--- | :--- | :--- |
 | **`TB6612FNG_1` (N20 izquierdo - Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D21` / `D26` / `D27` |
 | **`TB6612FNG_1` (N20 derecho - Canal B)** | `PWMB` / `BIN1` / `BIN2` | `D18` / `D19` / `D23` |
-| **Encoders N20 izquierdo / derecho** | `A` / `B` | `D32` / `D33` ; `D14` / `D15` |
+| **Encoders N20 izquierdo / derecho** | `A` / `B` | `D34` / `D33` ; `D14` / `D15` |
 | **`TB6612FNG_2` (JGA25-370 cabrestante, Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D4` / `D5` / `D2` |
 | **Encoder JGA25-370** | `A` / `B` | `VP (GPIO36)` / `VN (GPIO39)` |
 | **`SG90` Servo** | PWM Signal | `D13` |
-| **I2C Bus (`VL53L0X` ×2 & `GY-85`)** | `SDA` / `SCL` | `D25` / `D22` |
+| **I2C Bus (`VL53L0X` ×2 & `GY-85`)** | `SDA` / `SCL` | `D32` / `D22` |
 | **`VL53L0X` Sensors (Boot Control)** | `XSHUT` (Sensor 1 / Sensor 2) | `RX2` (`GPIO16`) / `TX2` (`GPIO17`) |
-| **`KW10` (`KW12-3`) Microswitch** | Limit switch signal (input only) | `D34` |
+| **`KW10` (`KW12-3`) Microswitch** | Limit switch signal | Sin asignar por ahora |
 | **Status LED** | Digital output (with 330 Ω resistor) | `D12` |
 | **Start / stop button** | On-board `BOOT` button | `GPIO0` |
 
-*(This table records the wiring in this electronics setup. The current `scaler_firmware/include/scaler/config.hpp` pin mapping differs and should be aligned before using that firmware. The KiCad board still has `N20_1` `PWMA` on `D25`, `N20_2` encoder phase A on `D14` and the latch switch on `D35`.)*
+*(This table follows `prueba_electronica/tests/dos_motores_uros_main.c`; the firmware uses the same assignments for the tested components. The final de carrera has no GPIO assigned in the firmware for now. The KiCad board has different connections, including `N20_1` `PWMA` on `D25` and the latch switch on `D35`.)*
 
 ## Power Architecture (3 Voltage Rails)
 
@@ -45,12 +47,12 @@ The circuit separates power into **3 independent rails** to isolate motor power 
 3. **Logic Rail — `3.3V`:**
    - **Source:** Internal ESP32 voltage regulator (`3V3` pin).
    - **Distribution:** Lower red rail of the breadboard.
-   - **Powers:** All low-power logic electronics: `VCC` and `STBY` pins on both `TB6612FNG` drivers, I2C sensors (`VL53L0X` ×2 and `MPU6050`), motor encoders, the limit switch pull-up resistor, and the system power-on LED.
+   - **Powers:** All low-power logic electronics: `VCC` and `STBY` pins on both `TB6612FNG` drivers, I2C sensors (`VL53L0X` ×2 and `GY-85`), motor encoders, the limit switch pull-up resistor, and the system power-on LED.
 
 ## Switches
 
 - **Main Power Switch (`switch`):** Placed in series at the battery output (next to the fuse), before the `VBAT` terminal block. Completely disconnects power to the robot. **Must remain OFF whenever the ESP32 is connected to a computer via USB.**
-- **Latch Microswitch (`KW10` / `KW12-3`):** Acts as a limit switch to detect the state of the jumping mechanism's latch. Connected to ESP32 pin `D34` with an external `4.7 kΩ` pull-up resistor (since `D34` is input-only and lacks an internal pull-up) and a `100 nF` capacitor to ground for hardware debouncing.
+- **Latch Microswitch (`KW10` / `KW12-3`):** The firmware does not assign or read a GPIO for this switch yet. The mechanism starts in the loaded state; wire the switch only after its pin is selected.
 
 ## Optional Parallel Bridging on `TB6612FNG_2` (Winch)
 
