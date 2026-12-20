@@ -41,14 +41,16 @@ static const char *TAG = "motores_uros";
  *      - AO1/AO2 -> Motor N20_1 (M+ / M-)
  *      - ITR9608 (una salida de pulsos): LED pin 1/anodo -> 3V3 mediante 330 Ohm;
  *        pin 2/catodo -> GND; fototransistor pin 4/emisor -> GND;
- *        pin 3/colector -> GPIO36/VP y pull-up externo de 10 kOhm a 3V3.
+ *        pin 3/colector -> GPIO34 y pull-up externo de 10 kOhm a 3V3.
  *
  *    * Motor 2: N20_2 Derecho -> Canal B de TB6612FNG_1
  *      - PWMB  -> D18 (GPIO 18)
  *      - BIN1  -> D19 (GPIO 19)
  *      - BIN2  -> D23 (GPIO 23)
  *      - BO1/BO2 -> Motor N20_2 (M+ / M-)
- *      - ITR9608 (una salida de pulsos): mismo circuito; colector -> GPIO34.
+ *      - ITR9608 (una salida de pulsos): LED pin 1/anodo -> 3V3 mediante 330 Ohm;
+ *        pin 2/catodo -> GND; fototransistor pin 4/emisor -> GND;
+ *        pin 3/colector -> GPIO36/VP y pull-up externo de 10 kOhm a 3V3.
  *
  * 2) TB6612FNG_2 (Driver derecho en el diagrama -> Motor JGA25-370 Winch):
  *    - VM    -> +VBAT 6V (cable en Y directo desde switch/fusible bateria)
@@ -81,20 +83,20 @@ static const char *TAG = "motores_uros";
 #define PIN_M1_PWM          GPIO_NUM_21
 #define PIN_M1_IN1          GPIO_NUM_26
 #define PIN_M1_IN2          GPIO_NUM_27
-#define PIN_ENC1_SIGNAL     GPIO_NUM_36  // ITR9608 izquierdo (VP): colector, pulsos
 
 // --- Driver 1 (TB6612FNG_1): Canal B -> N20_2 (Derecho) ---
 #define PIN_M2_PWM          GPIO_NUM_18
 #define PIN_M2_IN1          GPIO_NUM_19
 #define PIN_M2_IN2          GPIO_NUM_23
-#define PIN_ENC2_SIGNAL     GPIO_NUM_34  // ITR9608 derecho: colector, pulsos
+#define PIN_ENC_L           GPIO_NUM_34  // ITR9608 rueda izquierda: colector, pulsos
+#define PIN_ENC_R           GPIO_NUM_36  // ITR9608 rueda derecha: colector, pulsos
 
 // --- Driver 2 (TB6612FNG_2): Canal A -> JGA25-370 (Winch) ---
 #define PIN_M3_PWM          GPIO_NUM_4
 #define PIN_M3_IN1          GPIO_NUM_5
 #define PIN_M3_IN2          GPIO_NUM_2
-// Los ITR9608 son de un canal: cuentan pulsos, no detectan por sí solos el sentido.
-// Sus salidas son colector abierto; GPIO34/36 necesitan pull-up externo a 3V3.
+// El ITR9608 es de un canal: cuenta pulsos, no detecta por sí solo el sentido.
+// La salida es colector abierto; usa pull-up externo de 10 kOhm a 3V3.
 #define PIN_LED_MARCHA      GPIO_NUM_33
 #define PIN_LED_POWER       GPIO_NUM_14
 
@@ -214,7 +216,7 @@ static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
         .pin_in1       = PIN_M1_IN1,
         .pin_in2       = PIN_M1_IN2,
         .ledc_ch       = M1_LEDC_CHANNEL,
-        .pin_encoder_signal = PIN_ENC1_SIGNAL,
+        .pin_encoder_signal = PIN_ENC_L,
         .encoder_enabled = true,
         .pcnt          = NULL,
         .invert        = M1_DEFAULT_INVERT,
@@ -227,7 +229,7 @@ static dc_motor_hw_t s_motors[NUM_DC_MOTORS] = {
         .pin_in1       = PIN_M2_IN1,
         .pin_in2       = PIN_M2_IN2,
         .ledc_ch       = M2_LEDC_CHANNEL,
-        .pin_encoder_signal = PIN_ENC2_SIGNAL,
+        .pin_encoder_signal = PIN_ENC_R,
         .encoder_enabled = true,
         .pcnt          = NULL,
         .invert        = M2_DEFAULT_INVERT,
@@ -333,7 +335,7 @@ static void encoders_reset(void)
             pcnt_unit_clear_count(s_motors[i].pcnt);
         }
     }
-    uros_logf(TAG, "Contadores de pulsos ITR9608 izquierdo/derecho puestos a 0");
+    uros_logf(TAG, "Contadores ITR9608 (GPIO%d/GPIO%d) puestos a 0", PIN_ENC_L, PIN_ENC_R);
 }
 
 static void servo_hw_apply_deg(int deg)
@@ -389,7 +391,7 @@ static void motors_and_servo_hw_init(void)
         gpio_set_level(s_motors[i].pin_in2, 0);
     }
 
-    // 2. Timer 0 LEDC para los 3 motores; PCNT solo cuenta los dos ITR9608 de rueda.
+    // 2. Timer 0 LEDC para los 3 motores; PCNT cuenta el ITR9608 de la rueda derecha.
     ledc_timer_config_t dc_timer_cfg = {
         .speed_mode      = MOTOR_LEDC_MODE,
         .duty_resolution = MOTOR_LEDC_BITS,
@@ -1091,8 +1093,8 @@ static void sensors_task(void *arg)
 }
 
 // Segundo publisher micro-ROS: /motores/telemetria (geometry_msgs/msg/Twist)
-//   linear.x  = pulsos ITR9608 N20_1 (Izq)
-//   linear.y  = pulsos ITR9608 N20_2 (Der)
+//   linear.x  = pulsos ITR9608 N20_1 (Izq, GPIO34)
+//   linear.y  = pulsos ITR9608 N20_2 (Der, GPIO36/VP)
 //   linear.z  = 0 (JGA25-370 sin encoder)
 //   angular.x = PWM% N20_1 (Izq)
 //   angular.y = PWM% N20_2 (Der)
@@ -1130,21 +1132,21 @@ static void encoder_monitor_task(void *arg)
     int32_t prev_pulses[NUM_DC_MOTORS] = {0, 0, 0};
     int sample_div = 0;
     int log_div = 0;
-    int left_level = gpio_get_level(PIN_ENC1_SIGNAL);
-    int right_level = gpio_get_level(PIN_ENC2_SIGNAL);
+    int left_level = gpio_get_level(PIN_ENC_L);
+    int right_level = gpio_get_level(PIN_ENC_R);
     uint32_t left_raw_edges = 0;
     uint32_t right_raw_edges = 0;
 
     while (1) {
-        // Muestrear rapido los GPIO mientras PCNT cuenta por hardware. Esto
-        // permite distinguir una señal que no cambia de un fallo de PCNT.
+        // Muestrear rapido los GPIO de encoder mientras PCNT cuenta por hardware.
+        // Esto permite distinguir una señal que no cambia de un fallo de PCNT.
         vTaskDelay(pdMS_TO_TICKS(1));
-        int next_left_level = gpio_get_level(PIN_ENC1_SIGNAL);
-        int next_right_level = gpio_get_level(PIN_ENC2_SIGNAL);
+        int next_left_level = gpio_get_level(PIN_ENC_L);
         if (next_left_level != left_level) {
             left_raw_edges++;
             left_level = next_left_level;
         }
+        int next_right_level = gpio_get_level(PIN_ENC_R);
         if (next_right_level != right_level) {
             right_raw_edges++;
             right_level = next_right_level;
@@ -1171,10 +1173,10 @@ static void encoder_monitor_task(void *arg)
                 s_motors[IDX_N20_R].current_pct != 0 ||
                 left_raw_edges != 0 || right_raw_edges != 0) {
                 uros_logf(TAG,
-                          "[ENC_DIAG] GPIO36=%d flancos=%lu PCNT=%ld | GPIO34=%d flancos=%lu PCNT=%ld",
-                          left_level, (unsigned long)left_raw_edges,
+                          "[ENC_DIAG] L(GPIO%d)=%d fl=%lu PCNT=%ld | R(GPIO%d)=%d fl=%lu PCNT=%ld",
+                          PIN_ENC_L, left_level, (unsigned long)left_raw_edges,
                           (long)now_pulses[IDX_N20_L],
-                          right_level, (unsigned long)right_raw_edges,
+                          PIN_ENC_R, right_level, (unsigned long)right_raw_edges,
                           (long)now_pulses[IDX_N20_R]);
             }
             left_raw_edges = 0;
@@ -1301,16 +1303,16 @@ static void console_task(void *arg)
 void app_main(void)
 {
     ESP_LOGI(TAG, "=== Control Remoto 4 Motores + 2 Drivers TB6612FNG (FreeRTOS + micro-ROS) ===");
-    ESP_LOGI(TAG, "TB6612FNG_1 Canal A (N20_1 Izq) : PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | ITR9608 OUT=GPIO%d(VP)",
-             PIN_M1_PWM, PIN_M1_IN1, PIN_M1_IN2, PIN_ENC1_SIGNAL);
+    ESP_LOGI(TAG, "TB6612FNG_1 Canal A (N20_1 Izq) : PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | ITR9608 OUT=GPIO%d",
+             PIN_M1_PWM, PIN_M1_IN1, PIN_M1_IN2, PIN_ENC_L);
     ESP_LOGI(TAG, "TB6612FNG_1 Canal B (N20_2 Der) : PWMB=GPIO%d, BIN1=GPIO%d, BIN2=GPIO%d | ITR9608 OUT=GPIO%d",
-             PIN_M2_PWM, PIN_M2_IN1, PIN_M2_IN2, PIN_ENC2_SIGNAL);
+             PIN_M2_PWM, PIN_M2_IN1, PIN_M2_IN2, PIN_ENC_R);
     ESP_LOGI(TAG, "TB6612FNG_2 Canal A (JGA25 Winch): PWMA=GPIO%d, AIN1=GPIO%d, AIN2=GPIO%d | sin encoder",
              PIN_M3_PWM, PIN_M3_IN1, PIN_M3_IN2);
     ESP_LOGI(TAG, "Micro Servo SG90                : PWM=GPIO%d (50 Hz, apagado al arrancar)",
              PIN_SERVO);
-    ESP_LOGI(TAG, "LED marcha GPIO%d; LED encendido GPIO%d; ITR9608: 1 salida de pulsos, sin cuadratura",
-             PIN_LED_MARCHA, PIN_LED_POWER);
+    ESP_LOGI(TAG, "LED marcha GPIO%d; LED encendido GPIO%d; ITR9608: 2 encoders (GPIO%d/GPIO%d), sin cuadratura",
+             PIN_LED_MARCHA, PIN_LED_POWER, PIN_ENC_L, PIN_ENC_R);
 
     s_motor_cmd_q = xQueueCreate(1, sizeof(motor_cmd_t));
     s_servo_cmd_q = xQueueCreate(1, sizeof(servo_cmd_t));

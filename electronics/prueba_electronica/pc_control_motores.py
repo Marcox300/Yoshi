@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 """
 Control remoto por teclado en ROS 2 para los 4 motores de la ESP32 (micro-ROS + FreeRTOS):
-  - TB6612FNG_1 Canal A: N20_1 Izquierdo  (D21/D26/D27 | ITR9608 OUT GPIO36/VP)
-  - TB6612FNG_1 Canal B: N20_2 Derecho    (D18/D19/D23 | ITR9608 OUT GPIO34)
+  - TB6612FNG_1 Canal A: N20_1 Izquierdo  (D21/D26/D27 | ITR9608 OUT GPIO34)
+  - TB6612FNG_1 Canal B: N20_2 Derecho    (D18/D19/D23 | ITR9608 OUT GPIO36/VP)
   - TB6612FNG_2 Canal A: JGA25-370 Winch  (D4/D5/D2    | sin encoder)
   - Micro Servo SG90   : PWM 50 Hz        (D13)
 
@@ -363,9 +363,9 @@ class TeleopMotoresNode(Node):
             "    [1] / [2] / [3]    Invertir M1 / M2 / M3   [M] Modo Puls/Fijo [Z] Reset enc [Q] Salir",
             "-" * 80,
             "  Telemetria en vivo (/motores/telemetria):",
-            "    ITR9608: un canal; cuenta pulsos y no detecta el sentido de giro",
-            f"    TB6612_1 ChA (N20_1 Izq - GPIO36/VP): PWM={pwm_l:+4d}% | Pulsos={p_l:7d} Vueltas={rev_l:6.2f} RPM={rpm_l:6.1f}",
-            f"    TB6612_1 ChB (N20_2 Der - GPIO34)   : PWM={pwm_r:+4d}% | Pulsos={p_r:7d} Vueltas={rev_r:6.2f} RPM={rpm_r:6.1f}",
+            "    ITR9608: un canal por rueda; cuenta pulsos y no detecta el sentido de giro",
+            f"    TB6612_1 ChA (N20_1 Izq - GPIO34)    : PWM={pwm_l:+4d}% | Pulsos={p_l:7d} Vueltas={rev_l:6.2f} RPM={rpm_l:6.1f}",
+            f"    TB6612_1 ChB (N20_2 Der - GPIO36/VP) : PWM={pwm_r:+4d}% | Pulsos={p_r:7d} Vueltas={rev_r:6.2f} RPM={rpm_r:6.1f}",
             f"    TB6612_2 ChA (JGA25 Win - sin encoder)    : PWM={pwm_w:+4d}% | sin lectura de pulsos",
             f"    Micro Servo  (SG90      - D13 | Rail 5V Mini 360)   : Angulo={servo_txt}",
             "  Sensores I2C (/prueba/log, actualización continua):",
