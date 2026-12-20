@@ -72,6 +72,8 @@ public:
         for (size_t i = 0; i < m->name.size() && i < m->position.size(); ++i) {
           if (m->name[i] == "crank_l") {crank_l_ = m->position[i];}
           else if (m->name[i] == "crank_r") {crank_r_ = m->position[i];}
+          else if (m->name[i] == "crank_l_slot") {crank_l_slot_ = static_cast<int>(std::lround(m->position[i]));}
+          else if (m->name[i] == "crank_r_slot") {crank_r_slot_ = static_cast<int>(std::lround(m->position[i]));}
           else if (m->name[i] == "carriage") {carriage_ = m->position[i];}
           else if (m->name[i] == "latch_servo") {servo_ = m->position[i];}
         }
@@ -117,7 +119,8 @@ public:
               << " mm, right=" << (std::isfinite(tof_r_m_) ? tof_r_m_ * 1000.0 : -1.0) << " mm\n"
               << std::setprecision(3)
               << "  joints  : crank_l=" << crank_l_ << " rad, crank_r=" << crank_r_
-              << " rad, carriage=" << carriage_ * 1000.0 << " mm, latch_servo="
+              << " rad, slots L/R=" << crank_l_slot_ << "/" << crank_r_slot_ << " (0..19)"
+              << ", carriage=" << carriage_ * 1000.0 << " mm, latch_servo="
               << servo_ * 57.29578 << " deg\n";
   }
 
@@ -178,6 +181,7 @@ private:
   double roll_deg_{0.0}, pitch_deg_{0.0}, yaw_deg_{0.0};
   double tof_l_m_{INFINITY}, tof_r_m_{INFINITY};
   double crank_l_{0.0}, crank_r_{0.0}, carriage_{0.0}, servo_{0.0};
+  int crank_l_slot_{0}, crank_r_slot_{0};
 
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr cmd_pub_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;

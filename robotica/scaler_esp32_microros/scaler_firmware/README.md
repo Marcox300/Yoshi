@@ -6,7 +6,21 @@ saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 ## Antes de compilar
 1. Copia `vl53l0x.h` a `include/` y `vl53l0x.c` a `src/` (de `electronics/prueba_electronica/main/`).
 2. `idf.py set-target esp32` y `idf.py menuconfig` -> micro-ROS Settings (WiFi, IP del agente, puerto 8888).
-3. Ajusta `include/scaler/config.hpp` (líneas `// MEDIR`): pulsos/vuelta y signo de los encoders, tiempos del winch, ángulos del servo.
+3. Ajusta `include/scaler/config.hpp` (líneas `// MEDIR`): signo de cada ITR9608, tiempos del winch y ángulos del servo.
+
+## FreeRTOS
+`startTasks()` crea cuatro tareas fijadas a dos cores. Las tareas del robot (control, IMU y ToF) usan el core 1; la tarea de micro-ROS (`uros`) usa su propio core, el core 0, separada de las tareas de sensado y actuación. El trabajo de red/WiFi también se ejecuta en el core 0. Las prioridades son numéricas: un número mayor tiene prioridad más alta.
+
+| Tarea | Prioridad | Periodo / comportamiento | Responsabilidad |
+|---|---:|---|---|
+| `control` | 8 | 10 ms (100 Hz), con `vTaskDelayUntil` | Actualiza tracción, salto, odometría y LED; ejecuta la misión cada 5 ciclos (20 Hz). |
+| `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la escalera. Las lecturas son bloqueantes y el presupuesto configurado es de unos 33 ms por sensor; por ello la frecuencia efectiva es menor que la del control. |
+| `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil` | Lee el MPU6050 y guarda la muestra y su marca de tiempo. |
+| `uros` | `CONFIG_MICRO_ROS_APP_TASK_PRIO` (5 en la configuración comentada) | Publica con periodo base de 20 ms (50 Hz); reintenta conexión cada 2 s si no encuentra agente | Publica telemetría y gestiona conexión y reconexión micro-ROS. |
+
+Los datos que comparten las tareas pasan por `RobotState`, protegido con un mutex: las tareas de sensores escriben muestras y el control escribe el estado calculado; ROS toma una copia para publicar. `vTaskDelayUntil` mantiene el ritmo periódico de control e IMU. El periodo de 50 Hz de ROS es la cadencia base; si publicar o sincronizar tarda más, la tarea puede demorarse.
+
+En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la escalera; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 33 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
 
 ## Pines
 Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una salida en 34-39, no compila.
@@ -16,9 +30,8 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
 | TB6612FNG_1, N20_1 izquierdo: PWMA / AIN1 / AIN2 | **21** / 26 / 27 |
 | TB6612FNG_1, N20_2 derecho: PWMB / BIN1 / BIN2 | 18 / 19 / 23 |
 | TB6612FNG_2, winch JGA25-370: PWMA / AIN1 / AIN2 | 4 / 5 / 2 |
-| Encoder N20_1: A / B | **34** / 33 |
-| Encoder N20_2: A / B | 14 / 15 |
-| Encoder JGA25-370: A / B | 36 / 39 |
+| ITR9608 rueda izquierda: salida colector | **36 (VP)** |
+| ITR9608 rueda derecha: salida colector | **34** |
 | SG90: señal | 13 |
 | I2C (2 ToF + MPU6050): SDA / SCL | **32** / 22 |
 | XSHUT ToF 1 / ToF 2 | 16 / 17 |
@@ -26,21 +39,19 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
 | LED de estado | 12 |
 | Inicio / parada: botón BOOT de la placa | **0** |
 
-- El pinout sigue `electronics/prueba_electronica/tests/dos_motores_uros_main.c`. El **botón** usa BOOT (GPIO0), porque GPIO23 es BIN2.
+- Los dos ITR9608 y su PCNT de un canal siguen `electronics/prueba_electronica/main/main.c`. El **botón** usa BOOT (GPIO0), porque GPIO23 es BIN2.
 - Drivers: VCC y STBY a 3,3 V, VM a la batería, GND común. El canal B de TB6612FNG_2 va sin conectar.
-- GPIO34, 36 y 39 no tienen pull-up interno. Pon 4,7k a 3,3 V en GPIO34 (encoder N20_1, fase A), y también en 36/39
-  si el encoder del JGA es de colector abierto. Alimenta los encoders a 3,3 V, nunca a 5 V.
+- Los ITR9608 son de un solo canal: izquierdo GPIO36 y derecho GPIO34, con pull-up externo de 10 kΩ a 3,3 V en cada colector. Ninguno de esos GPIO tiene pull-up interno. Alimenta los sensores a 3,3 V, nunca a 5 V.
 - El final de carrera no está conectado ni se lee por ahora. El mecanismo se considera cargado al arrancar; las cargas posteriores usan `WINCH_LOAD_FIXED_MS`.
 
 ### Comprobar los encoders (patas en el aire)
-1. Con duty positivo, `crank_l` y `crank_r` en `joint_states` deben **subir**. Si bajan, cambia `ENC_L_INVERT` /
-   `ENC_R_INVERT`: con el signo mal, aparcar las patas no converge y la misión acaba en ERROR.
-2. Una vuelta de manivela debe sumar 6,28 rad. Si no, corrige `ENC_PULSES_PER_MOTOR_REV` o `N20_GEAR_RATIO`
-   (los valores actuales, 7 y 298, son estimaciones).
+1. Con orden de avance, `crank_l_slot` y `crank_r_slot` en `joint_states` deben aumentar; en retroceso deben disminuir. Si el signo queda al revés, cambia `ENC_L_INVERT` o `ENC_R_INVERT`.
+2. Cada ITR9608 cuenta un flanco ascendente por hueco. Con 20 huecos, el índice va de 0 a 19: al avanzar desde 19 vuelve a 0 y al retroceder desde 0 pasa a 19. El ángulo continuo `crank_l`/`crank_r` conserva los pulsos firmados para la odometría.
+3. La señal es de un canal y no detecta el sentido. El firmware firma cada delta de PCNT con el último duty ordenado para esa rueda; en parada deja de sumar pulsos.
 
 ## Uso
 - Boton BOOT de la placa (GPIO 0; `START_PIN` en config). No lo mantengas pulsado al encender. Pulsar en IDLE inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia.
-- El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. El encoder del winch no controla nada todavía: el log `jump` muestra los ticks de cada fase para calibrar.
+- El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. No hay encoder en el winch.
 - Para tu propio control desde main: `robot.autoMission = false`.
 
 - Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.
@@ -48,7 +59,7 @@ Definidos en `include/scaler/config.hpp`; si se repite un GPIO o se pone una sal
   vez; a la cuarta, ERROR. Los 22 cm salen de los encoders: calibra antes su escala. `VERIFY_STAIRS=false` lo desactiva.
 
 ## Topics (/scaler)
-imu/data, range/left, range/right, joint_states (crank_l, crank_r, carriage*, latch_servo), odom, mission/state, jump/state.
+imu/data, range/left, range/right, joint_states (crank_l, crank_r, carriage*, latch_servo, crank_l_slot, crank_r_slot), odom, mission/state, jump/state.
 (*carriage es una estimación por estado/tiempo: no hay sensor)
 
 ## Estados (Int8)

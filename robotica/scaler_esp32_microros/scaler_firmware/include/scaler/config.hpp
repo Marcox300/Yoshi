@@ -18,18 +18,15 @@ constexpr gpio_num_t WINCH_PWM = GPIO_NUM_4, WINCH_IN1 = GPIO_NUM_5, WINCH_IN2 =
 // Invierte el sentido si el motor gira al reves (duty + = manivela hacia delante / winch tensando)
 constexpr bool N20L_INVERT = false, N20R_INVERT = false, WINCH_INVERT = false;
 
-// Encoders de cuadratura (fases A y B, decodificados en x4). Con B = GPIO_NUM_NC cuenta un solo canal.
-constexpr gpio_num_t ENC_L_A = GPIO_NUM_34, ENC_L_B = GPIO_NUM_33;   // GPIO34: solo entrada, pull-up externo a 3V3
-constexpr gpio_num_t ENC_R_A = GPIO_NUM_14, ENC_R_B = GPIO_NUM_15;
-constexpr gpio_num_t ENC_W_A = GPIO_NUM_36, ENC_W_B = GPIO_NUM_39;   // winch; solo entrada, sin pull-up interno
-// Con duty + el encoder debe contar hacia arriba. Al invertir un motor se invierte tambien su encoder; si aun asi
-// cuenta al reves (fases A/B cruzadas), niega el valor. Con el signo mal, aparcar las patas no converge.   // MEDIR
-constexpr bool ENC_L_INVERT = N20L_INVERT, ENC_R_INVERT = N20R_INVERT, ENC_W_INVERT = WINCH_INVERT;
-constexpr float ENC_PULSES_PER_MOTOR_REV = 7.0f;    // pulsos de UNA fase por vuelta del motor (tipico N20) // MEDIR
-constexpr float N20_GEAR_RATIO = 298.0f;            // reductora del N20                         // MEDIR
-constexpr float ENC_TICKS_PER_CRANK_REV =
-    ENC_PULSES_PER_MOTOR_REV * N20_GEAR_RATIO * (ENC_L_B == GPIO_NUM_NC ? 1.0f : 4.0f);
-constexpr float ENC_W_TICKS_PER_REV = 1.0f;         // winch sin calibrar: solo se usan los ticks en bruto
+// ITR9608 de un canal, igual que electronics/prueba_electronica/main/main.c.
+// Un flanco ascendente por hueco. No detecta el sentido: Encoder lo toma del duty ordenado al motor.
+constexpr gpio_num_t ENC_L_A = GPIO_NUM_36;          // ITR9608 izquierdo (VP), solo entrada
+constexpr gpio_num_t ENC_R_A = GPIO_NUM_34;          // ITR9608 derecho, solo entrada
+constexpr gpio_num_t ENC_L_B = GPIO_NUM_NC, ENC_R_B = GPIO_NUM_NC;
+constexpr int ENC_HOLES_PER_REV = 20;
+// Invierte el signo si al mandar avanzar una rueda sus puntos disminuyen.                  // MEDIR
+constexpr bool ENC_L_INVERT = false, ENC_R_INVERT = false;
+constexpr float ENC_TICKS_PER_CRANK_REV = ENC_HOLES_PER_REV;
 
 constexpr gpio_num_t SERVO_PIN = GPIO_NUM_13;       // SG90
 constexpr gpio_num_t LATCH_PIN = GPIO_NUM_NC;        // final de carrera sin asignar por ahora
@@ -51,7 +48,7 @@ constexpr uint8_t MPU_ADDR = 0x68;                      // AD0 a GND
 constexpr gpio_num_t OUTPUT_PINS[] = {N20L_PWM, N20L_IN1, N20L_IN2, N20R_PWM, N20R_IN1, N20R_IN2, WINCH_PWM,
                                       WINCH_IN1, WINCH_IN2, SERVO_PIN, LED_PIN, I2C_SDA, I2C_SCL, TOF1_XSHUT,
                                       TOF2_XSHUT};
-constexpr gpio_num_t INPUT_PINS[] = {ENC_L_A, ENC_L_B, ENC_R_A, ENC_R_B, ENC_W_A, ENC_W_B, LATCH_PIN, START_PIN};
+constexpr gpio_num_t INPUT_PINS[] = {ENC_L_A, ENC_R_A, LATCH_PIN, START_PIN};
 constexpr bool pinsOk()
 {
     uint64_t used = 0;
@@ -135,7 +132,7 @@ constexpr float SIDESTEP_PHASE_TIMEOUT_S = 20.0f;
 constexpr int   MAX_SIDESTEPS = 3;
 
 // ------------------------------------------------------------------ salto (winch por tiempo + microswitch)
-// El encoder del winch de momento solo se lee y se registra en el log (ver README): sirve para calibrar.
+// Winch por tiempo: no lleva encoder en el montaje descrito en electronics/prueba_electronica.
 // true: tensa hasta que clica el microswitch (con timeout). false: tensa un tiempo fijo calculado a mano.
 constexpr bool  WINCH_USE_SWITCH = false;           // sin final de carrera; el mecanismo arranca cargado
 constexpr uint32_t WINCH_LOAD_FIXED_MS = 4000;     // solo si WINCH_USE_SWITCH = false                // MEDIR

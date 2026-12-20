@@ -9,8 +9,8 @@ namespace scaler {
 static const char* TAG = "jump";
 static uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
-JumpMechanism::JumpMechanism(Motor& w, Encoder& e, Servo& s, LimitSwitch& sw)
-    : winch_(w), enc_(e), servo_(s), sw_(sw) {}
+JumpMechanism::JumpMechanism(Motor& w, Servo& s, LimitSwitch& sw)
+    : winch_(w), servo_(s), sw_(sw) {}
 
 void JumpMechanism::begin()
 {
@@ -23,11 +23,9 @@ uint32_t JumpMechanism::msIn() const { return nowMs() - t0_; }
 
 void JumpMechanism::go(JumpState s)
 {
-    ESP_LOGI(TAG, "%d -> %d (%lu ms, winch %+ld ticks)", (int)st_, (int)s, (unsigned long)msIn(),
-             (long)(enc_.ticks() - ticks0_));
+    ESP_LOGI(TAG, "%d -> %d (%lu ms)", (int)st_, (int)s, (unsigned long)msIn());
     st_ = s;
     t0_ = nowMs();
-    ticks0_ = enc_.ticks();
     switch (s) {
         case JumpState::LOADING:  servo_.setAngle(cfg::SERVO_REST_DEG); break;
         case JumpState::FIRING:   winch_.coast(); servo_.setAngle(cfg::SERVO_FIRE_DEG); break;
@@ -62,7 +60,6 @@ void JumpMechanism::abort()
 void JumpMechanism::update(float)
 {
     sw_.update(nowMs());
-    enc_.update();
     switch (st_) {
         case JumpState::UNKNOWN:
         case JumpState::READY:

@@ -9,10 +9,11 @@ namespace scaler {
 
 static const char* TAG = "tasks";
 
-// Prioridades: control > imu > tof > ros (CONFIG_MICRO_ROS_APP_TASK_PRIO = 5). Todo en el core de aplicacion
-// (APP_CPU = 1); el WiFi se queda en el core 0, como en el ejemplo int32_sub_pub.
-static constexpr int CORE = 1;
-static constexpr UBaseType_t PRIO_CONTROL = 8, PRIO_IMU = 7, PRIO_TOF = 4;
+// Control y sensores en el core 1; micro-ROS en el core 0, junto al trabajo de red/WiFi.
+// Prioridades en el core 1: control > tof > imu. micro-ROS usa CONFIG_MICRO_ROS_APP_TASK_PRIO.
+static constexpr int CORE_ROBOT = 1;
+static constexpr int CORE_UROS = 0;
+static constexpr UBaseType_t PRIO_CONTROL = 8, PRIO_TOF = 7, PRIO_IMU = 6;
 
 // IMU a 100 Hz -> RobotState
 static void imuTask(void* arg)
@@ -75,6 +76,8 @@ static void controlTask(void* arg)
             s.roll = r.att.roll(); s.pitch = r.att.pitch(); s.yaw = r.att.yaw();
             s.freeFall = r.att.freeFall(); s.impact = r.att.impact();
             s.crankL = r.drive.crankL(); s.crankR = r.drive.crankR();
+            s.crankLSlot = static_cast<uint8_t>(r.encL.slot());
+            s.crankRSlot = static_cast<uint8_t>(r.encR.slot());
             s.servoDeg = r.jump.servoDeg(); s.carriageM = r.jump.carriageStrokeM();
             s.latchSwitch = r.jump.switchPressed();
             s.jump = r.jump.state();
@@ -91,10 +94,10 @@ static void rosTask(void* arg)
 
 void startTasks(Robot& r)
 {
-    xTaskCreatePinnedToCore(imuTask, "imu", 3072, &r, PRIO_IMU, nullptr, CORE);
-    xTaskCreatePinnedToCore(tofTask, "tof", 4096, &r, PRIO_TOF, nullptr, CORE);
-    xTaskCreatePinnedToCore(controlTask, "control", 6144, &r, PRIO_CONTROL, nullptr, CORE);
-    xTaskCreatePinnedToCore(rosTask, "uros", CONFIG_MICRO_ROS_APP_STACK, &r, CONFIG_MICRO_ROS_APP_TASK_PRIO, nullptr, CORE);
+    xTaskCreatePinnedToCore(imuTask, "imu", 3072, &r, PRIO_IMU, nullptr, CORE_ROBOT);
+    xTaskCreatePinnedToCore(tofTask, "tof", 4096, &r, PRIO_TOF, nullptr, CORE_ROBOT);
+    xTaskCreatePinnedToCore(controlTask, "control", 6144, &r, PRIO_CONTROL, nullptr, CORE_ROBOT);
+    xTaskCreatePinnedToCore(rosTask, "uros", CONFIG_MICRO_ROS_APP_STACK, &r, CONFIG_MICRO_ROS_APP_TASK_PRIO, nullptr, CORE_UROS);
     ESP_LOGI(TAG, "tareas lanzadas");
 }
 

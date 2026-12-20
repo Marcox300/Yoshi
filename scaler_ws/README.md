@@ -213,7 +213,7 @@ ros2 topic echo /scaler/range/right --qos-reliability best_effort
 # 4. Ver lecturas de la IMU MPU-6050 (50 Hz, Best Effort):
 ros2 topic echo /scaler/imu/data --qos-reliability best_effort
 
-# 5. Ver articulaciones del firmware (crank_l, crank_r, carriage, latch_servo):
+# 5. Ver articulaciones y posición de los encoders (crank_l_slot/r_slot: 0..19):
 ros2 topic echo /scaler/joint_states
 
 # 6. Ver odometría y estados de misión / salto:
@@ -235,7 +235,7 @@ check_urdf /tmp/scaler.urdf
 | `/scaler/imu/data` | `sensor_msgs/msg/Imu` | Best Effort | 50 Hz (`frame_id: imu_link`) |
 | `/scaler/range/left` | `sensor_msgs/msg/Range` | Best Effort | 10 Hz (`frame_id: tof_left_link`, INFRARED, 0.03–1.20 m) |
 | `/scaler/range/right` | `sensor_msgs/msg/Range` | Best Effort | 10 Hz (`frame_id: tof_right_link`, INFRARED, 0.03–1.20 m) |
-| `/scaler/joint_states` | `sensor_msgs/msg/JointState` | Reliable | ~12.5 Hz (`crank_l`, `crank_r`, `carriage`, `latch_servo`) |
+| `/scaler/joint_states` | `sensor_msgs/msg/JointState` | Reliable | ~12.5 Hz (`crank_l`, `crank_r`, `carriage`, `latch_servo`, `crank_l_slot`, `crank_r_slot`) |
 | `/scaler/odom` | `nav_msgs/msg/Odometry` | Reliable | 10 Hz (`odom` → `base_link`) |
 | `/scaler/mission/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 INIT`, `1 IDLE`, `2 APPROACH`, `3 AVOID`, `4 ALIGN`, `5 PARK`, `6 ARM`, `7 FIRE`, `8 FLIGHT`, `9 LAND_CHECK`, `10 REWIND`, `11 DONE`, `12 ERROR`) |
 | `/scaler/jump/state` | `std_msgs/msg/Int8` | Reliable | 2 Hz (`0 UNKNOWN`, `1 LOADING`, `2 SLACKING`, `3 READY`, `4 FIRING`, `5 AIRBORNE`, `6 FAULT`) |

@@ -18,7 +18,9 @@ Nodos C++ (`rclcpp`) del gemelo digital y simulación del firmware micro-ROS de 
 | `/scaler/imu/data` | `sensor_msgs/msg/Imu` | Best Effort | `imu_link` (50 Hz) |
 | `/scaler/range/left` | `sensor_msgs/msg/Range` | Best Effort | `tof_left_link`, INFRARED, FOV 0.44 rad, 0.03–1.20 m (10 Hz) |
 | `/scaler/range/right` | `sensor_msgs/msg/Range` | Best Effort | `tof_right_link`, INFRARED, FOV 0.44 rad, 0.03–1.20 m (10 Hz) |
-| `/scaler/joint_states` | `sensor_msgs/msg/JointState` | Reliable | `[crank_l, crank_r, carriage, latch_servo]` (~12.5 Hz) |
+| `/scaler/joint_states` | `sensor_msgs/msg/JointState` | Reliable | `[crank_l, crank_r, carriage, latch_servo, crank_l_slot, crank_r_slot]` (~12.5 Hz) |
 | `/scaler/odom` | `nav_msgs/msg/Odometry` | Reliable | `odom` → `base_link` (10 Hz) |
 | `/scaler/mission/state` | `std_msgs/msg/Int8` | Reliable | `0 INIT .. 12 ERROR` (2 Hz) |
 | `/scaler/jump/state` | `std_msgs/msg/Int8` | Reliable | `0 UNKNOWN .. 6 FAULT` (2 Hz) |
+
+Los encoders de las manivelas tienen 20 huecos por vuelta. `crank_l` y `crank_r` conservan el recuento firmado en radianes y se cuantizan en pasos de 18°; `crank_l_slot` y `crank_r_slot` exponen el índice modular `0..19`. El gemelo mueve la geometría con los ángulos y la CLI muestra también los índices para comprobar el avance y el wrap al invertir el sentido.

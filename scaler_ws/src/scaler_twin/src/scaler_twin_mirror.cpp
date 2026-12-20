@@ -1,6 +1,6 @@
 // Digital Twin Mirror Node (mode:=twin).
 // Subscribes ONLY to the real ESP32 micro-ROS topics under /scaler/*:
-//   /scaler/joint_states   (crank_l, crank_r, carriage, latch_servo)
+//   /scaler/joint_states   (quantized crank angles, carriage, latch_servo, optional encoder slots)
 //   /scaler/odom           (odom -> base_link planar pose)
 //   /scaler/imu/data       (3D roll/pitch/yaw orientation, best-effort QoS)
 //   /scaler/mission/state  (Int8 mission state telemetry)

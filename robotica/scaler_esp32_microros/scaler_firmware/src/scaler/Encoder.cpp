@@ -58,8 +58,22 @@ void Encoder::update()
     if (pcnt_unit_get_count(unit_, &c) != ESP_OK) return;
     int d = c - last_;
     last_ = c;
-    if (quad_) ticks_ += invert_ ? -d : d;
-    else ticks_ += (d < 0 ? -d : d) * dir_;
+    if (quad_) {
+        ticks_ += invert_ ? -d : d;
+    } else {
+        const int pulses = d < 0 ? -d : d;
+        const int sign = invert_ ? -dir_ : dir_;
+        ticks_ += pulses * sign; // un canal: signo según la última orden del motor
+    }
+}
+
+int32_t Encoder::slot() const
+{
+    const int32_t n = static_cast<int32_t>(ticksPerRev_ + 0.5f);
+    if (n <= 0) return 0;
+    int32_t p = ticks_ % n;
+    if (p < 0) p += n;
+    return p;
 }
 
 void Encoder::reset()

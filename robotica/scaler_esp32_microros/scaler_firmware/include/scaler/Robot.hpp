@@ -27,7 +27,6 @@ struct Robot {
     Motor winch{cfg::WINCH_PWM, cfg::WINCH_IN1, cfg::WINCH_IN2, cfg::CH_WINCH, cfg::WINCH_INVERT};
     Encoder encL{cfg::ENC_L_A, cfg::ENC_L_B, cfg::ENC_TICKS_PER_CRANK_REV, cfg::ENC_L_INVERT};
     Encoder encR{cfg::ENC_R_A, cfg::ENC_R_B, cfg::ENC_TICKS_PER_CRANK_REV, cfg::ENC_R_INVERT};
-    Encoder encW{cfg::ENC_W_A, cfg::ENC_W_B, cfg::ENC_W_TICKS_PER_REV, cfg::ENC_W_INVERT};
     Servo servo{cfg::SERVO_PIN, cfg::CH_SERVO};
     LimitSwitch latch{cfg::LATCH_PIN, cfg::LATCH_ACTIVE_LOW, cfg::LATCH_INTERNAL_PULLUP};
     Led led{cfg::LED_PIN};
@@ -37,7 +36,7 @@ struct Robot {
     TofSensor tofL{i2c, cfg::TOF1_XSHUT, cfg::TOF1_ADDR};
     TofSensor tofR{i2c, cfg::TOF2_XSHUT, cfg::TOF2_ADDR};
     DriveTrain drive{mL, mR, encL, encR};
-    JumpMechanism jump{winch, encW, servo, latch};
+    JumpMechanism jump{winch, servo, latch};
     AttitudeEstimator att;
     ObstacleDetector obs;
     Odometry odom;

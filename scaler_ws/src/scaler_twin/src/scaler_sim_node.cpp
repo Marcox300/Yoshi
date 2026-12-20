@@ -4,7 +4,7 @@
 //      /scaler/imu/data        sensor_msgs/msg/Imu         (frame_id: imu_link, best_effort, 50 Hz)
 //      /scaler/range/left      sensor_msgs/msg/Range       (frame_id: tof_left_link, best_effort, 10 Hz)
 //      /scaler/range/right     sensor_msgs/msg/Range       (frame_id: tof_right_link, best_effort, 10 Hz)
-//      /scaler/joint_states    sensor_msgs/msg/JointState  (crank_l, crank_r, carriage, latch_servo, 12.5 Hz)
+//      /scaler/joint_states    sensor_msgs/msg/JointState  (four joints + two encoder slots, 12.5 Hz)
 //      /scaler/odom            nav_msgs/msg/Odometry       (odom -> base_link, 10 Hz) + TF
 //      /scaler/mission/state   std_msgs/msg/Int8           (0..12, 2 Hz + on change)
 //      /scaler/jump/state      std_msgs/msg/Int8           (0..6, 2 Hz + on change)
@@ -49,6 +49,15 @@
 
 namespace scaler_twin
 {
+
+constexpr int kEncoderHolesPerRev = 20;
+
+int encoder_slot(double angle_rad)
+{
+  const auto ticks = static_cast<long long>(std::llround(
+      angle_rad * static_cast<double>(kEncoderHolesPerRev) / (2.0 * M_PI)));
+  return static_cast<int>((ticks % kEncoderHolesPerRev + kEncoderHolesPerRev) % kEncoderHolesPerRev);
+}
 
 // Constants matching scaler_firmware/include/scaler/config.hpp & Javi/sim/params.py
 namespace cfg
@@ -1167,12 +1176,17 @@ private:
       pub_imu_->publish(latest_imu_);
     }
 
-    // /scaler/joint_states (exact 4 firmware joints): ~12.5 Hz (muted if ESP32 is active)
+    // Firmware joints plus modular encoder slot metadata: ~12.5 Hz.
     if (tick_ % 16 == 0 && !ext_joint_ && !esp32_mirror_active_) {
       sensor_msgs::msg::JointState js;
       js.header.stamp = t_now;
-      js.name = {"crank_l", "crank_r", "carriage", "latch_servo"};
-      js.position = {crank_l_, crank_r_, carriage_pos_, servo_pos_};
+      js.name = {"crank_l", "crank_r", "carriage", "latch_servo", "crank_l_slot", "crank_r_slot"};
+      // Angles emulate signed 20-hole counts (unwrapped); slots wrap to [0, 19].
+      const double encoder_step = 2.0 * M_PI / static_cast<double>(kEncoderHolesPerRev);
+      const double encoder_crank_l = std::round(crank_l_ / encoder_step) * encoder_step;
+      const double encoder_crank_r = std::round(crank_r_ / encoder_step) * encoder_step;
+      js.position = {encoder_crank_l, encoder_crank_r, carriage_pos_, servo_pos_,
+        static_cast<double>(encoder_slot(crank_l_)), static_cast<double>(encoder_slot(crank_r_))};
       pub_joint_->publish(js);
     }
 

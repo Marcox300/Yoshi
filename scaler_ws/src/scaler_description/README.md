@@ -17,7 +17,8 @@ Modelo URDF/xacro, mallas STL exportadas de `jordan.FCStd`, sensores de Gazebo H
 ## Frames y Joints compatibles con `scaler_firmware`
 
 - **Frames TF:** `odom` → `base_link`, `imu_link`, `tof_left_link`, `tof_right_link`.
-- **Joints principales (`/scaler/joint_states`):** `crank_l` (rad), `crank_r` (rad), `carriage` (m, `0.0` cargado → `0.081` disparado), `latch_servo` (rad, `0.0` reposo → `0.6109` disparo).
+- **Joints principales (`/scaler/joint_states`):** `crank_l` y `crank_r` (rad, incrementos firmados de encoder de 20 huecos/vuelta), `carriage` (m, `0.0` cargado → `0.081` disparado), `latch_servo` (rad, `0.0` reposo → `0.6109` disparo).
+- **Posición modular de encoders:** `crank_l_slot` y `crank_r_slot` (índice entero `0..19`, envuelve al cruzar el cero; para diagnóstico, no es un joint físico del URDF). La simulación publica el ángulo de manivela cuantizado a esos 20 pasos/vuelta y también el índice modular.
 - **Joints cinemáticos del mecanismo de 6 barras:** `mid_l/r`, `conn_l/r`, `rear_l/r`, `front_l/r`, `link_rear_l/r`, `link_front_l/r` y `hook_joint`.
 
 ## Uso standalone (RViz)

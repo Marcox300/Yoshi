@@ -42,12 +42,12 @@ RosBridge::RosBridge(RobotState& s) : st_(s)
         r->max_range = cfg::TOF_MAX_MM / 1000.0f;
     }
 
-    // joint_states: nombres fijos, posiciones en rad (manivelas, servo) y m (carro, estimado)
+    // joint_states: rad (manivelas/servo), m (carro estimado) y ranura ITR9608 [0..19].
     sensor_msgs__msg__JointState__init(&joint_);
-    static const char* names[4] = {"crank_l", "crank_r", "carriage", "latch_servo"};
-    rosidl_runtime_c__String__Sequence__init(&joint_.name, 4);
-    rosidl_runtime_c__double__Sequence__init(&joint_.position, 4);
-    for (int i = 0; i < 4; i++) rosidl_runtime_c__String__assign(&joint_.name.data[i], names[i]);
+    static const char* names[6] = {"crank_l", "crank_r", "carriage", "latch_servo", "crank_l_slot", "crank_r_slot"};
+    rosidl_runtime_c__String__Sequence__init(&joint_.name, 6);
+    rosidl_runtime_c__double__Sequence__init(&joint_.position, 6);
+    for (int i = 0; i < 6; i++) rosidl_runtime_c__String__assign(&joint_.name.data[i], names[i]);
 
     nav_msgs__msg__Odometry__init(&odom_);
     rosidl_runtime_c__String__assign(&odom_.header.frame_id, "odom");
@@ -152,6 +152,8 @@ bool RosBridge::publishAll(uint32_t tick)
         joint_.position.data[1] = d.crankR;
         joint_.position.data[2] = d.carriageM;                       // estimada
         joint_.position.data[3] = (d.servoDeg - cfg::SERVO_REST_DEG) * DEG2RAD;
+        joint_.position.data[4] = d.crankLSlot;
+        joint_.position.data[5] = d.crankRSlot;
         ok &= pub(P_JOINT, &joint_);
     }
     if (tick % cfg::PUB_ODOM_EVERY == 0) {

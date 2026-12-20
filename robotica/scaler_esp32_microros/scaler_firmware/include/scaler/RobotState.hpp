@@ -13,6 +13,7 @@ struct RobotData {
     float roll = 0, pitch = 0, yaw = 0;       // rad
     bool freeFall = false, impact = false;
     float crankL = 0, crankR = 0;             // rad
+    uint8_t crankLSlot = 0, crankRSlot = 0;   // ITR9608: posicion modular 0..19
     float servoDeg = 0, carriageM = 0;
     bool latchSwitch = false;
     JumpState jump = JumpState::UNKNOWN;

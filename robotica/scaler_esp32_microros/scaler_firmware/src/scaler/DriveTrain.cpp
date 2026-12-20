@@ -43,7 +43,7 @@ void DriveTrain::parkLegs()
 
 void DriveTrain::apply(Motor& m, Encoder& e, float duty)
 {
-    if (duty != 0.0f) e.setDirection(duty > 0 ? 1 : -1);   // el encoder de un canal no ve el sentido
+    e.setDirection(duty > 0.0f ? 1 : duty < 0.0f ? -1 : 0); // ITR9608 no distingue sentido; usar la orden del controlador
     m.setDuty(duty);
 }
 
@@ -64,6 +64,8 @@ void DriveTrain::update(float)
 
     switch (mode_) {
         case Mode::STOP:
+            eL_.setDirection(0);
+            eR_.setDirection(0);
             mL_.coast();
             mR_.coast();
             break;
