@@ -169,7 +169,7 @@ Any of them can also be passed to `build()`: `build(BAND_L0=70, PIN=2, EXTRA_MAS
 
 ## How the model works
 
-- **Chassis**: plate, wedge, skids, side plates, battery, ESP32, LM2596, MPU6050, two ToFs and N20s are the
+- **Chassis**: plate, wedge, skids, side plates, battery, ESP32, LM2596, GY-85 IMU, two ToFs and N20s are the
   CAD meshes. Drivers, switch, wiring and screws are a point mass at the plate centre. Two rangefinders,
   `tof` (left) and `tof_r`, look straight ahead.
 - **Launcher**: frame meshes (base, bridge, mast, rods, JGA25 motor, pulley, latch) welded to the chassis

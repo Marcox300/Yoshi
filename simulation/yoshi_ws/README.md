@@ -210,7 +210,7 @@ ros2 topic list | grep ^/yoshi
 ros2 topic echo /yoshi/range/left --qos-reliability best_effort
 ros2 topic echo /yoshi/range/right --qos-reliability best_effort
 
-# 4. Ver lecturas de la IMU MPU-6050 (50 Hz, Best Effort):
+# 4. Ver lecturas de la IMU GY-85 (50 Hz, Best Effort):
 ros2 topic echo /yoshi/imu/data --qos-reliability best_effort
 
 # 5. Ver articulaciones y posición de los encoders (crank_l_slot/r_slot: 0..19):

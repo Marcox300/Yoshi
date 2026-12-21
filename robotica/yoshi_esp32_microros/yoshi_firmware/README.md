@@ -75,6 +75,11 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 - Calibracion de los ToF: `TOF_L_RAW` / `TOF_R_RAW` -> `TOF_REAL` en `config.hpp` (lectura cruda frente a una pared
   a distancias conocidas; se interpola por tramos). 10 mm de diferencia sin corregir dejan el robot ~7 grados torcido.
   Si mueves un sensor, vuelve a medir. Prueba la logica antes de flashear con [`firmware_sim`](../firmware_sim).
+- `DRIVE_MIN_DUTY` (0,5): duty minimo de traccion. Cualquier orden menor (giros lentos de ALIGN/SCAN, la rueda que
+  frena el bloqueo de fase) se sube a ese valor; por debajo los N20 zumban sin mover las patas y ALIGN se quedaba
+  quieto hasta su timeout. Mídelo: baja la potencia en `pc_control_motores` hasta que el robot no gire en sitio y suma 0,05.
+- En ALIGN el monitor serie saca cada 0,5 s `ALIGN L/R ... gap ... rumbo ... v ... w ...`: distancias, error de rumbo
+  y ordenes de avance (v) y giro (w), antes de aplicar `DRIVE_MIN_DUTY`.
 - ALIGN se cuadra con el giroscopio: promedia el rumbo de la pared (yaw - angulo de los ToF) y gira hasta él mientras
   ajusta la distancia. Si un ToF ve >150 mm mas lejos que el otro durante 1 s, es un obstaculo estrecho -> SIDESTEP.
 - Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.

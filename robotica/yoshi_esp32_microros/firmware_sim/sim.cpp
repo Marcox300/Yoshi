@@ -63,12 +63,13 @@ struct Plant {
     std::mt19937 rng{1};
     double noiseMm = 3;
     bool measuredTof = false;   // reproduce los errores medidos en banco (inverso de las tablas de config.hpp)
-    static constexpr double WMAX = 8.3, DEAD = 0.2, TRACK = 0.10;
+    static constexpr double WMAX = 8.3, TRACK = 0.10;
+    static inline double DEAD = 0.2;          // duty por debajo del cual el motor no mueve las patas (SIM_DEADBAND)
     double yawRate = 0;
 
     void step(double dt, float dutyL, float dutyR, bool flying)
     {
-        auto target = [](float d) { return std::fabs(d) < DEAD ? 0.0 : d * WMAX; };
+        auto target = [](float d) { return std::fabs(d) < DEAD ? 0.0 : d * WMAX; };   // NOLINT
         double a = dt / 0.03;
         wL += (target(dutyL) - wL) * a;
         wR += (target(dutyR) - wR) * a;
@@ -235,6 +236,8 @@ int main(int argc, char** argv)
 {
     bool verbose = false;
     std::string only;
+    if (const char* d = getenv("SIM_DEADBAND")) Plant::DEAD = atof(d);
+    std::printf("zona muerta de los motores: duty < %.2f no mueve (SIM_DEADBAND)\n", Plant::DEAD);
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "-v") verbose = true; else only = a;

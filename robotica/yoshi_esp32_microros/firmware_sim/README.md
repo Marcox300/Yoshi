@@ -7,10 +7,11 @@ detector de obstáculos, odometría, actitud) antes de flashear. No necesita ESP
 make && ./sim              # todos los escenarios; sale con 1 si alguno no acaba como se espera
 ./sim "narrow box" -v      # solo los escenarios que contienen ese texto, con los logs del firmware
 DBG=1 ./sim "wall ahead"   # además, estado, ToF, duty y encoders cada 0,5 s
+SIM_DEADBAND=0.45 ./sim    # motores que no se mueven con duty < 0,45 (por defecto 0,2)
 ```
 
 - `stubs/` sustituye ESP-IDF y FreeRTOS (GPIO, LEDC, PCNT, temporizador, mutex, logs). No compila
-  `RosBridge`, I2C, ToF, MPU6050 ni `tasks.cpp`: el bucle de `run()` copia el cuerpo de `controlTask`.
+  `RosBridge`, I2C, ToF, GY-85 ni `tasks.cpp`: el bucle de `run()` copia el cuerpo de `controlTask`.
 - El modelo del robot es aproximado: velocidad de manivela proporcional al duty con zona muerta, giro diferencial,
   ToF como un rayo por sensor (el VL53L0X real tiene un cono de ~25°), IMU con el giro, caída libre e impacto.
   Los ToF simulados reproducen los errores medidos en banco (inverso de las tablas de `config.hpp`).

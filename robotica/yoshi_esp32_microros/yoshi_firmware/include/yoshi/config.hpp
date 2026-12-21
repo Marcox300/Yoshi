@@ -122,6 +122,10 @@ constexpr float PHASE_RAD = 3.14159265f;           // manivelas desfasadas media
 constexpr float PHASE_KP = 1.5f;
 constexpr float DIST_PER_CRANK_REV_M = 0.062f;     // sim: ~82 mm/s a ~79 rpm                    // MEDIR
 
+// Duty minimo que mueve las patas: cualquier orden de traccion mas pequena (giros lentos de ALIGN/SCAN, la
+// rueda frenada por el bloqueo de fase) se sube a este valor; si no, el N20 se queda parado zumbando.
+// Medir: con pc_control_motores baja la potencia hasta que el robot ya no gira en sitio, y suma 0.05.
+constexpr float DRIVE_MIN_DUTY = 0.5f;                                                                 // MEDIR
 constexpr float CRUISE = 0.8f;                     // duty de avance
 constexpr float SLOW = 0.45f;
 constexpr float TURN = 0.6f;

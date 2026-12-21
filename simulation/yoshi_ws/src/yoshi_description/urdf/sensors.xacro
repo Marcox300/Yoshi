@@ -23,9 +23,9 @@
       </plugin>
     </gazebo>
 
-    <!-- MPU-6050 IMU sensor (50 Hz, frame_id: imu_link, matching RosBridge.cpp) -->
+    <!-- GY-85 IMU sensor (ADXL345 + ITG-3205; 50 Hz, frame_id: imu_link, matching RosBridge.cpp) -->
     <gazebo reference="imu_link">
-      <sensor name="mpu6050_imu" type="imu">
+      <sensor name="gy85_imu" type="imu">
         <always_on>true</always_on>
         <update_rate>50</update_rate>
         <gz_frame_id>imu_link</gz_frame_id>

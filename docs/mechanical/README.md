@@ -9,7 +9,7 @@ Robot for URJC Mecatrónica: it walks to the Lab III stairs on six legs, then cl
 - **Jump:** a winch (JGA25-370 + spool) pulls a carriage up two Ø8 rods, stretching 4 strands of latex tubing.
   An SG90 holds it with a dead-centre hook. When the latch trips, the bands drive two carbon struts and a
   rubber foot into the floor. The thrust is at 65°, through the centre of mass.
-- **Sense / control:** ESP32, two VL53L0X ToF sensors at the front (distance to the riser), MPU6050 IMU,
+- **Sense / control:** ESP32, two VL53L0X ToF sensors at the front (distance to the riser), GY-85 IMU,
   2× TB6612FNG motor drivers, KW12-3 latch switch, LM2596 buck converter, 6 V NiMH pack (5 × AA) with a fuse and
   a KCD11 power switch.
 
@@ -67,7 +67,7 @@ Tick the boxes as things get done; put your name after a task when you take it.
 - [ ] Wire gauges and connectors (battery plug, motor and encoder leads)
 
 ### 2. Buy
-- [ ] Check what we already have: MPU6050, the two VL53L0X, and the launcher mechanics (BOM §3)
+- [ ] Check what we already have: GY-85 IMU, the two VL53L0X, and the launcher mechanics (BOM §3)
 - [ ] Order the motors first, plus latex tubing and PE line: the band test and winch tests need them
   (JGA25-370 with encoder; 2× N20 with encoder, shaft ≤ 8 mm from the gearbox face if the listing lets you choose)
 - [ ] Order the rest from `BOM.md` §2–§4 (drivers, switches, fuse, silicone tube, rods, bearings, screws)

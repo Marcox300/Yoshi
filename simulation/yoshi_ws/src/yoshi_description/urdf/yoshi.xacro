@@ -128,7 +128,7 @@
   <joint name="imu_joint" type="fixed">
     <parent link="base_link"/>
     <child link="imu_link"/>
-    <!-- CAD: GY-521 MPU6050 center -->
+    <!-- CAD: IMU center (the CAD still models a GY-521 board here; the robot has a GY-85) -->
     <origin xyz="0.045825 0.052361 0.023785" rpy="0 0 0"/>
   </joint>
 

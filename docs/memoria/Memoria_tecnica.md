@@ -7,7 +7,7 @@
 
 ## Resumen
 
-yoshi es un robot hexápodo diseñado para aproximarse de forma autónoma a una escalera y superar un peldaño mediante un mecanismo de salto con bandas elásticas. Dos motores N20 mueven las patas; un cabrestante JGA25-370 tensa el lanzador y un servo SG90 libera el pestillo. La percepción frontal utiliza dos sensores ToF y la orientación una IMU MPU6050. Una ESP32 ejecuta el firmware y comunica la telemetría mediante micro-ROS y ROS 2.
+yoshi es un robot hexápodo diseñado para aproximarse de forma autónoma a una escalera y superar un peldaño mediante un mecanismo de salto con bandas elásticas. Dos motores N20 mueven las patas; un cabrestante JGA25-370 tensa el lanzador y un servo SG90 libera el pestillo. La percepción frontal utiliza dos sensores ToF y la orientación una IMU GY-85 (acelerómetro ADXL345 y giróscopo ITG-3205). Una ESP32 ejecuta el firmware y comunica la telemetría mediante micro-ROS y ROS 2.
 
 El diseño evolucionó desde distintas propuestas de trepa y locomoción hasta una solución que separa el desplazamiento del ascenso: un hexápodo camina hasta la escalera y un lanzador elástico ejecuta el salto. El CAD utilizado en los estudios estima unas dimensiones de 186 × 244 × 223 mm y una masa de 998 g; el equipo informa que el prototipo construido pesa aproximadamente 750 g. La diferencia se debe documentar indicando qué elementos y batería incluye cada medición. En MuJoCo, una campaña de 100 saltos aleatorizados obtuvo una tasa simulada de llegada al peldaño del 77 % al disparar desde 180 mm. Esta cifra describe el modelo y no es una tasa experimental del robot físico.
 
@@ -158,7 +158,7 @@ La arquitectura utiliza una batería recargable y un interruptor principal. La a
 | Motor JGA25-370 | 1 | Cabrestante del lanzador |
 | Servo SG90 | 1 | Liberación del gancho |
 | Sensores VL53L0X | 2 | Distancia frontal izquierda y derecha |
-| IMU MPU6050 / GY-85 | 1 | Aceleración, velocidad angular y orientación |
+| IMU GY-85 (ADXL345 + ITG-3205; magnetómetro sin usar) | 1 | Aceleración, velocidad angular y orientación |
 | Sensores ópticos ITR9608 | 2 | Lectura de discos ranurados de las patas |
 | Batería recargable | 1 | Alimentación autónoma |
 | Convertidor reductor | 1 | Alimentación regulada de lógica y servo |

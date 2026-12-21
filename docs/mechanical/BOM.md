@@ -55,7 +55,7 @@ Prices are rough (AliExpress low end, Amazon.es high end, Nov 2026), per line, i
 |---|---|---|---|---|
 | ESP32 30-pin dev board | 1 | have | | |
 | VL53L0X ToF sensor | 2 | have 2 (need check) | | Front edge, ~80 mm apart: distance and angle to the riser |
-| MPU6050 (GY-521) IMU | 1 | check | 2–4 | Heading while walking, tilt after landing |
+| GY-85 IMU (ADXL345 + ITG-3205 + magnetometer) | 1 | check | 2–4 | Heading while walking, tilt after landing |
 | JGA25-370 gear motor **with encoder**, 6 V, 1:150–1:226 | 1 | **buy** | 12–18 | Winch. Never stall it: stop on the latch switch |
 | N20 gear motor **with encoder**, 6 V, ~100 rpm | 2 | **buy** | 16–24 | Legs. **Shaft ≤ 8 mm from the gearbox face** if the listing lets you choose; longer → the 2 mm spacer (see §4) |
 | TB6612FNG motor driver (20.5 × 20.1 board) | 2 | **buy** | 6–10 | Board 1: the two N20s. Board 2: both channels in parallel for the winch |

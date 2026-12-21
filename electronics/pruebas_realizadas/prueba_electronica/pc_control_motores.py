@@ -16,7 +16,7 @@ Publica:
 
 Escucha:
   - /motores/telemetria (geometry_msgs/msg/Twist): PWM%, pulsos ITR9608, pulsos/s y angulo SG90
-  - /prueba/log         (std_msgs/msg/String):     estado y telemetria I2C (ToF + MPU6050)
+  - /prueba/log         (std_msgs/msg/String):     estado y telemetria I2C (ToF + GY-85)
 
 Uso:
   1) En una terminal lanzar el agente micro-ROS:

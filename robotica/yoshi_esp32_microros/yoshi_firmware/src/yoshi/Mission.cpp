@@ -137,6 +137,10 @@ void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
     if (!gapOk && std::fabs(eYaw) < 3.0f * cfg::ALIGN_ANGLE_TOL_RAD)   // avanza/retrocede solo casi de frente
         v = eGap > 0 ? cfg::SLOW : -cfg::SLOW;
     drive_.drive(v, w);
+    if (++logCnt_ % 10 == 0)                                            // 2 Hz: por que sigue en ALIGN
+        ESP_LOGI(TAG, "ALIGN L/R %.0f/%.0f mm gap %.0f (%.0f-%.0f) rumbo %+.1f deg (tol %.1f) v %.2f w %+.2f", ob.distLeft,
+                 ob.distRight, ob.gapMm, cfg::FIRE_GAP_MIN_MM, cfg::FIRE_GAP_MAX_MM, eYaw * 57.29578f,
+                 cfg::ALIGN_ANGLE_TOL_RAD * 57.29578f, v, w);
 }
 
 // Gira 90 grados, avanza SIDESTEP_DIST_M y recupera el rumbo original.

@@ -46,7 +46,7 @@ private:
     // ALIGN: rumbo estimado de la normal de la pared (yaw IMU - angulo ToF), promediado
     float wallYaw_ = 0;
     bool wallYawOk_ = false;
-    int split_ = 0;
+    int split_ = 0, logCnt_ = 0;
 };
 
 }  // namespace yoshi

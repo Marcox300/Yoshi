@@ -43,6 +43,8 @@ void DriveTrain::parkLegs()
 
 void DriveTrain::apply(Motor& m, Encoder& e, float duty)
 {
+    if (std::fabs(duty) < 0.02f) duty = 0.0f;                          // parado de verdad
+    else if (std::fabs(duty) < cfg::DRIVE_MIN_DUTY) duty = std::copysign(cfg::DRIVE_MIN_DUTY, duty);
     e.setDirection(duty > 0.0f ? 1 : duty < 0.0f ? -1 : 0); // ITR9608 no distingue sentido; usar la orden del controlador
     m.setDuty(duty);
 }

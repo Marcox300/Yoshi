@@ -9,7 +9,7 @@ Modelo URDF/xacro, mallas STL exportadas de `jordan.FCStd`, sensores de Gazebo H
 | `robots/yoshi.urdf.xacro` | **Entry point.** Incluye cinemática, `ros2_control` y sensores Gazebo (`hardware:=mock\|gazebo`). |
 | `urdf/yoshi.xacro` | Cinemática, inercias de CAD (`~1.00 kg`), lanzador a 25°, patas hexápodas de 6 barras y frames de sensores. |
 | `urdf/yoshi.ros2_control.xacro` | Sistema `ros2_control` (`GazeboSimSystem` / `GenericSystem`). |
-| `urdf/sensors.xacro` | IMU MPU-6050 (`imu_link`), 2 sensores ToF VL53L0X (`tof_left_link`, `tof_right_link`), odometría y fricciones. |
+| `urdf/sensors.xacro` | IMU GY-85 (`imu_link`), 2 sensores ToF VL53L0X (`tof_left_link`, `tof_right_link`), odometría y fricciones. |
 | `config/yoshi_controllers.yaml` | `joint_state_broadcaster`, `mechanism_position_controller` y `carriage_effort_controller`. |
 | `meshes/stl/` | 42 mallas STL en metros exportadas desde `jordan.FCStd`. |
 | `rviz/yoshi.rviz` | Configuración RViz2 con modelo 3D, TF, conos `Range` (`/yoshi/range/*`) y `/yoshi/odom`. |
