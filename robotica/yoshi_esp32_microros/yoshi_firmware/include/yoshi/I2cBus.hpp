@@ -6,7 +6,7 @@
 
 namespace yoshi {
 
-// Un unico bus I2C compartido por los 2 ToF y el MPU6050. El driver i2c_master serializa las transacciones de
+// Un unico bus I2C compartido por los 2 ToF y la GY-85. El driver i2c_master serializa las transacciones de
 // varias tareas; si el controlador se queda colgado (ruido de motores), recoverIfNeeded() resetea el bus.
 class I2cBus {
 public:

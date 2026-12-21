@@ -42,7 +42,7 @@ constexpr gpio_num_t I2C_SDA = GPIO_NUM_32, I2C_SCL = GPIO_NUM_22;
 constexpr uint32_t I2C_HZ = 100000;
 constexpr gpio_num_t TOF1_XSHUT = GPIO_NUM_16, TOF2_XSHUT = GPIO_NUM_17;
 constexpr uint8_t TOF1_ADDR = 0x30, TOF2_ADDR = 0x31;   // sensor 1 = izquierdo, sensor 2 = derecho // MEDIR
-constexpr uint8_t MPU_ADDR = 0x68;                      // AD0 a GND
+// IMU GY-85 (ADXL345 0x53/0x1D + ITG-3205 0x68/0x69): Gy85.cpp prueba las dos direcciones de cada chip.
 
 // Comprobacion al compilar: ningun GPIO repetido y ninguna salida en un pin de solo entrada (34-39).
 constexpr gpio_num_t OUTPUT_PINS[] = {N20L_PWM, N20L_IN1, N20L_IN2, N20R_PWM, N20R_IN1, N20R_IN2, WINCH_PWM,

@@ -2,13 +2,13 @@
 #include "yoshi/AttitudeEstimator.hpp"
 #include "yoshi/DriveTrain.hpp"
 #include "yoshi/Encoder.hpp"
+#include "yoshi/Gy85.hpp"
 #include "yoshi/I2cBus.hpp"
 #include "yoshi/JumpMechanism.hpp"
 #include "yoshi/LimitSwitch.hpp"
 #include "yoshi/Led.hpp"
 #include "yoshi/Mission.hpp"
 #include "yoshi/Motor.hpp"
-#include "yoshi/Mpu6050.hpp"
 #include "yoshi/ObstacleDetector.hpp"
 #include "yoshi/Odometry.hpp"
 #include "yoshi/RobotState.hpp"
@@ -32,7 +32,7 @@ struct Robot {
     Led led{cfg::LED_PIN};
     LimitSwitch startBtn{cfg::START_PIN, true, true};   // boton de inicio / parada
     bool autoMission = true;                           // false: la mision no actua y controlas tu desde main
-    Mpu6050 imu{i2c};
+    Gy85 imu{i2c};
     TofSensor tofL{i2c, cfg::TOF1_XSHUT, cfg::TOF1_ADDR};
     TofSensor tofR{i2c, cfg::TOF2_XSHUT, cfg::TOF2_ADDR};
     DriveTrain drive{mL, mR, encL, encR};

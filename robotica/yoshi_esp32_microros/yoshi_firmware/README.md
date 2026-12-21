@@ -15,17 +15,17 @@ saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 |---|---:|---|---|
 | `control` | 8 | 10 ms (100 Hz), con `vTaskDelayUntil` | Actualiza tracción, salto, odometría y LED; ejecuta la misión cada 5 ciclos (20 Hz). |
 | `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la escalera. Las lecturas son bloqueantes y en largo alcance (`TOF_LONG_RANGE`) cada sensor tarda unos 60 ms; por ello la frecuencia efectiva es menor que la del control. |
-| `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil`, pila 4096 | Lee el MPU6050, guarda la muestra y su marca de tiempo, y resetea el bus I2C si se ha colgado. |
+| `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil`, pila 4096 | Lee la GY-85 (ADXL345 + ITG-3205), guarda la muestra y su marca de tiempo, y resetea el bus I2C si se ha colgado. |
 | `uros` | `CONFIG_MICRO_ROS_APP_TASK_PRIO` (5 en la configuración comentada) | Publica con periodo base de 20 ms (50 Hz); reintenta conexión cada 2 s si no encuentra agente | Publica telemetría y gestiona conexión y reconexión micro-ROS. |
 
 Los datos que comparten las tareas pasan por `RobotState`, protegido con un mutex: las tareas de sensores escriben muestras y el control escribe el estado calculado; ROS toma una copia para publicar. `vTaskDelayUntil` mantiene el ritmo periódico de control e IMU. El periodo de 50 Hz de ROS es la cadencia base; si publicar o sincronizar tarda más, la tarea puede demorarse.
 
 En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la escalera; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 60 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
 
-## Bus I2C compartido (2 ToF + MPU6050)
+## Bus I2C compartido (2 ToF + GY-85)
 Las tareas `imu` y `tof` usan el mismo bus. El driver `i2c_master` de ESP-IDF serializa las transacciones (una cada
 vez, con un mutex por bus), así que no se mezclan; lo que cambia es el tiempo: una lectura de la IMU puede esperar a
-que termine la transacción ToF en curso. Estimación a 100 kHz: IMU (14 bytes, 100 Hz) ~17 % del bus; cada medida ToF
+que termine la transacción ToF en curso. Estimación a 100 kHz: IMU (6 + 8 bytes en dos lecturas, 100 Hz) ~20 % del bus; cada medida ToF
 en largo alcance ~17 ms de bus en ~65 ms (configuración, sondeo cada 2 ms y lectura de 12 bytes), ~26 %. Total ~45 %.
 - Cada `I2C_STATS_PERIOD_MS` (5 s) la tarea `imu` saca por el monitor serie: lecturas IMU, tiempo medio y máximo de
   cada una (incluida la espera al ToF; ~2 ms y ~4 ms esperados), errores, ciclos ToF (dos sensores; ~130 ms esperados),
@@ -46,7 +46,7 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 | ITR9608 rueda izquierda: salida colector | **36 (VP)** |
 | ITR9608 rueda derecha: salida colector | **34** |
 | SG90: señal | 13 |
-| I2C (2 ToF + MPU6050): SDA / SCL | **32** / 22 |
+| I2C (2 ToF + GY-85): SDA / SCL | **32** / 22 |
 | XSHUT ToF 1 / ToF 2 | 16 / 17 |
 | KW12-3 (final de carrera) | Sin asignar (`GPIO_NUM_NC`) |
 | LED de estado | 12 |
