@@ -53,7 +53,7 @@ source install/setup.bash
 Abre una terminal para dejar corriendo el entorno de simulación (sin arrancar ninguna prueba automática):
 
 ```bash
-# Mundo por defecto: eyoshia del Lab III (peldaño de 181 mm)
+# Mundo por defecto: escalera del Lab III (peldaño de 181 mm)
 ros2 launch yoshi_bringup simulation.launch.py
 ```
 
@@ -62,7 +62,7 @@ Variantes útiles con argumentos:
 # Mundo normal, sin obstáculo (opción por defecto):
 ros2 launch yoshi_bringup simulation.launch.py world:=stairs
 
-# Eyoshia con un obstáculo centrado directamente delante del robot:
+# Escalera con un obstáculo centrado directamente delante del robot:
 ros2 launch yoshi_bringup simulation.launch.py world:=stairs_tube
 
 # Mundo vacío (suelo plano para pruebas de locomoción y salto libre):
@@ -71,7 +71,7 @@ ros2 launch yoshi_bringup simulation.launch.py world:=empty
 # Mundo con obstáculo lateral frente al ToF izquierdo (prueba AVOID + ALIGN + Salto):
 ros2 launch yoshi_bringup simulation.launch.py world:=stairs_obstacle
 
-# Mundo de eyoshias con obstáculo cilíndrico (prueba de detección y evasión):
+# Mundo de escaleras con obstáculo cilíndrico (prueba de detección y evasión):
 ros2 launch yoshi_bringup simulation.launch.py world:=stairs_tube
 
 # Sin interfaz gráfica de Gazebo (headless) o sin RViz2:

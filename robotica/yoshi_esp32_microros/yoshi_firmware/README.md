@@ -14,13 +14,13 @@ saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 | Tarea | Prioridad | Periodo / comportamiento | Responsabilidad |
 |---|---:|---|---|
 | `control` | 8 | 10 ms (100 Hz), con `vTaskDelayUntil` | Actualiza tracción, salto, odometría y LED; ejecuta la misión cada 5 ciclos (20 Hz). |
-| `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la eyoshia. Las lecturas son bloqueantes y el presupuesto configurado es de unos 33 ms por sensor; por ello la frecuencia efectiva es menor que la del control. |
+| `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la escalera. Las lecturas son bloqueantes y el presupuesto configurado es de unos 33 ms por sensor; por ello la frecuencia efectiva es menor que la del control. |
 | `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil` | Lee el MPU6050 y guarda la muestra y su marca de tiempo. |
 | `uros` | `CONFIG_MICRO_ROS_APP_TASK_PRIO` (5 en la configuración comentada) | Publica con periodo base de 20 ms (50 Hz); reintenta conexión cada 2 s si no encuentra agente | Publica telemetría y gestiona conexión y reconexión micro-ROS. |
 
 Los datos que comparten las tareas pasan por `RobotState`, protegido con un mutex: las tareas de sensores escriben muestras y el control escribe el estado calculado; ROS toma una copia para publicar. `vTaskDelayUntil` mantiene el ritmo periódico de control e IMU. El periodo de 50 Hz de ROS es la cadencia base; si publicar o sincronizar tarda más, la tarea puede demorarse.
 
-En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la eyoshia; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 33 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
+En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la escalera; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 33 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
 
 ## Pines
 Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una salida en 34-39, no compila.
@@ -54,7 +54,7 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 - El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. No hay encoder en el winch.
 - Para tu propio control desde main: `robot.autoMission = false`.
 
-- Antes de aparcar y saltar comprueba que lo que tiene delante es la eyoshia (SCAN): mide girando +25, -25 y 0 grados.
+- Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.
   Si no encaja con un muro plano, lo rodea (SIDESTEP: gira 90 grados, avanza 22 cm, vuelve al rumbo) y se acerca otra
   vez; a la cuarta, ERROR. Los 22 cm salen de los encoders: calibra antes su escala. `VERIFY_STAIRS=false` lo desactiva.
 

@@ -114,7 +114,7 @@ constexpr float APPROACH_TIMEOUT_S = 90.0f, ALIGN_TIMEOUT_S = 25.0f, PARK_TIMEOU
 constexpr float ARM_TIMEOUT_S = 25.0f, REWIND_TIMEOUT_S = 25.0f;
 constexpr float FLIGHT_TIMEOUT_S = 4.0f, LAND_SETTLE_S = 1.0f;
 
-// ------------------------------------------------------------------ verificar eyoshia (SCAN) y rodear (SIDESTEP)
+// ------------------------------------------------------------------ verificar escalera (SCAN) y rodear (SIDESTEP)
 // Portado de yoshi_ws (yoshi_sim_node.cpp). Los ciclos son a 20 Hz (alli a 50 Hz).
 constexpr bool  VERIFY_STAIRS = true;              // false: salta ante cualquier superficie que parezca plana
 constexpr float SCAN_ANGLE_RAD = 0.4363f;          // 25 grados a cada lado

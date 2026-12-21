@@ -16,9 +16,9 @@ Launch files, mundos de Gazebo Harmonic y configuración de `ros_gz_bridge` para
 
 | Mundo | Contenido |
 |---|---|
-| `stairs` (por defecto) | Eyoshia del Lab III (`riser = 181 mm`, `tread = 298 mm`, `width = 1.95 m`) a 50 cm del origen, sin obstáculo añadido. |
-| `stairs_tube` | Eyoshia del Lab III con un tubo centrado directamente delante del robot, para probar la detección frontal con ambos ToF. |
-| `stairs_obstacle` | Eyoshia del Lab III con un obstáculo lateral frente solo al ToF izquierdo para probar `AVOID` + `ALIGN` + `FIRE`. |
+| `stairs` (por defecto) | Escalera del Lab III (`riser = 181 mm`, `tread = 298 mm`, `width = 1.95 m`) a 50 cm del origen, sin obstáculo añadido. |
+| `stairs_tube` | Escalera del Lab III con un tubo centrado directamente delante del robot, para probar la detección frontal con ambos ToF. |
+| `stairs_obstacle` | Escalera del Lab III con un obstáculo lateral frente solo al ToF izquierdo para probar `AVOID` + `ALIGN` + `FIRE`. |
 | `empty` | Suelo plano e iluminación. |
 
 Para seleccionar las dos opciones principales de la prueba automática:

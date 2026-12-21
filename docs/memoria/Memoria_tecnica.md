@@ -7,9 +7,9 @@
 
 ## Resumen
 
-yoshi es un robot hexápodo diseñado para aproximarse de forma autónoma a una eyoshia y superar un peldaño mediante un mecanismo de salto con bandas elásticas. Dos motores N20 mueven las patas; un cabrestante JGA25-370 tensa el lanzador y un servo SG90 libera el pestillo. La percepción frontal utiliza dos sensores ToF y la orientación una IMU MPU6050. Una ESP32 ejecuta el firmware y comunica la telemetría mediante micro-ROS y ROS 2.
+yoshi es un robot hexápodo diseñado para aproximarse de forma autónoma a una escalera y superar un peldaño mediante un mecanismo de salto con bandas elásticas. Dos motores N20 mueven las patas; un cabrestante JGA25-370 tensa el lanzador y un servo SG90 libera el pestillo. La percepción frontal utiliza dos sensores ToF y la orientación una IMU MPU6050. Una ESP32 ejecuta el firmware y comunica la telemetría mediante micro-ROS y ROS 2.
 
-El diseño evolucionó desde distintas propuestas de trepa y locomoción hasta una solución que separa el desplazamiento del ascenso: un hexápodo camina hasta la eyoshia y un lanzador elástico ejecuta el salto. El CAD utilizado en los estudios estima unas dimensiones de 186 × 244 × 223 mm y una masa de 998 g; el equipo informa que el prototipo construido pesa aproximadamente 750 g. La diferencia se debe documentar indicando qué elementos y batería incluye cada medición. En MuJoCo, una campaña de 100 saltos aleatorizados obtuvo una tasa simulada de llegada al peldaño del 77 % al disparar desde 180 mm. Esta cifra describe el modelo y no es una tasa experimental del robot físico.
+El diseño evolucionó desde distintas propuestas de trepa y locomoción hasta una solución que separa el desplazamiento del ascenso: un hexápodo camina hasta la escalera y un lanzador elástico ejecuta el salto. El CAD utilizado en los estudios estima unas dimensiones de 186 × 244 × 223 mm y una masa de 998 g; el equipo informa que el prototipo construido pesa aproximadamente 750 g. La diferencia se debe documentar indicando qué elementos y batería incluye cada medición. En MuJoCo, una campaña de 100 saltos aleatorizados obtuvo una tasa simulada de llegada al peldaño del 77 % al disparar desde 180 mm. Esta cifra describe el modelo y no es una tasa experimental del robot físico.
 
 La integración combina diseño mecánico, electrónica, firmware con FreeRTOS, telemetría ROS 2 y un gemelo digital en Gazebo/RViz2. La memoria se completará con mediciones y resultados de ensayos físicos.
 
@@ -33,7 +33,7 @@ La geometría de CAD citada más adelante cabe en el cubo de 250 mm en posición
 
 ### 1.2 Objetivos
 
-El objetivo general es diseñar, fabricar e integrar un robot capaz de aproximarse a una eyoshia, reconocer y alinearse con la contrahuella y superar un peldaño mediante un salto controlado, dentro del volumen permitido y con alimentación autónoma.
+El objetivo general es diseñar, fabricar e integrar un robot capaz de aproximarse a una escalera, reconocer y alinearse con la contrahuella y superar un peldaño mediante un salto controlado, dentro del volumen permitido y con alimentación autónoma.
 
 Los objetivos específicos son diseñar una locomoción estable; desarrollar el lanzador; integrar motores, sensores, drivers, batería y ESP32; implementar una máquina de estados; simular la marcha y el salto; y comparar el modelo con pruebas físicas.
 
@@ -48,7 +48,7 @@ En la fase conceptual se estudiaron mecanismos de patas —como cinco barras, Kl
 - **Gusano:** cuatro segmentos articulados por servos y ventosas en los extremos; avanzaría fijando las ventosas de forma alterna y arqueando el cuerpo. Los cálculos de bombas, tuberías, ventosas y articulaciones mostraron dificultades de tamaño, fuerza e integración.
 - **Gecko trepador:** articulación central y extremidades con ventosas y bombas de vacío. Se descartó por complejidad y volumen.
 - **Saltador de dos patas con muelles:** almacenaría energía en resortes comprimidos por motores. El par necesario y la repetibilidad del salto planteaban dificultades.
-- **Saltarín / yoshi:** solución posterior que separa locomoción y ascenso: un hexápodo camina hasta la eyoshia y un lanzador de bandas elásticas supera el peldaño.
+- **Saltarín / yoshi:** solución posterior que separa locomoción y ascenso: un hexápodo camina hasta la escalera y un lanzador de bandas elásticas supera el peldaño.
 
 La matriz QFD y de selección original consideró tamaño, funcionalidad, sencillez y creatividad. En una primera iteración se prefirió el concepto Gusano; los problemas de volumen y fuerza motivaron volver a estudiar el salto y desarrollar la solución híbrida. Se incorporarán la matriz y los bocetos originales como figuras.
 
@@ -66,7 +66,7 @@ También se estimó un par de 0,34 N·m (aprox. 3,5 kg·cm) para levantar media 
 
 ### 2.3 Cambio de criterio
 
-El tamaño y la complejidad de las alternativas de trepa llevaron a priorizar una arquitectura más sencilla: caminar hasta la eyoshia y saltar un peldaño con un lanzador elástico. El coste se añadió como criterio práctico. La memoria de noviembre estimaba inicialmente entre 115 y 210 € en compras; reutilizar material y buscar componentes económicos reducía la previsión a unos 100 € o menos. Son presupuestos históricos, no el coste final contabilizado.
+El tamaño y la complejidad de las alternativas de trepa llevaron a priorizar una arquitectura más sencilla: caminar hasta la escalera y saltar un peldaño con un lanzador elástico. El coste se añadió como criterio práctico. La memoria de noviembre estimaba inicialmente entre 115 y 210 € en compras; reutilizar material y buscar componentes económicos reducía la previsión a unos 100 € o menos. Son presupuestos históricos, no el coste final contabilizado.
 
 ## 3. Diseño mecánico
 
@@ -206,7 +206,7 @@ La misión autónoma contempla inicialización, espera, aproximación, evasión 
 
 INIT, IDLE, APPROACH, AVOID, ALIGN, PARK, ARM, FIRE, FLIGHT, LAND_CHECK, REWIND, DONE, ERROR, SCAN y SIDESTEP.
 
-La comprobación SCAN toma lecturas al orientar el robot a +25°, −25° y 0°. Si la geometría observada no corresponde a una eyoshia, la misión puede intentar rodear el obstáculo mediante SIDESTEP. La distancia lateral se basa en los encoders y requiere calibración. El botón BOOT inicia la misión desde IDLE; durante una misión solicita la parada y lleva el estado a ERROR.
+La comprobación SCAN toma lecturas al orientar el robot a +25°, −25° y 0°. Si la geometría observada no corresponde a una escalera, la misión puede intentar rodear el obstáculo mediante SIDESTEP. La distancia lateral se basa en los encoders y requiere calibración. El botón BOOT inicia la misión desde IDLE; durante una misión solicita la parada y lleva el estado a ERROR.
 
 ### 6.3 Topics ROS 2
 
@@ -259,7 +259,7 @@ Completar una fila por sesión y guardar los vídeos originales con fecha. Defin
 |---|---|---:|---:|---:|---|---|
 | Pendiente | Pendiente | Pendiente | Pendiente | Pendiente | Pendiente | Vídeo/fotos pendientes |
 
-**Fotos pendientes:** robot completo, aproximación a la eyoshia, configuración electrónica y mecanismo de salto.  
+**Fotos pendientes:** robot completo, aproximación a la escalera, configuración electrónica y mecanismo de salto.  
 **Vídeos pendientes:** teleoperación de pruebas, marcha, secuencia de salto y ensayos fallidos relevantes.
 
 ### 8.3 Consecuencias observadas durante la integración

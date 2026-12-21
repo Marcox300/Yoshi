@@ -2,7 +2,7 @@
 
 ## 1. Descripción
 
-yoshi es un robot hexápodo con un mecanismo de salto diseñado para aproximarse a una eyoshia, alinearse con el peldaño y superar un escalón mediante un lanzador elástico.
+yoshi es un robot hexápodo con un mecanismo de salto diseñado para aproximarse a una escalera, alinearse con el peldaño y superar un escalón mediante un lanzador elástico.
 
 ## 2. Componentes principales
 
@@ -27,7 +27,7 @@ Consulta el [pinout y las conexiones](../../electronics/README.md) y la [descrip
 - Revisar que patas, barras, ruedas de encoder, cabrestante, cordón, bandas elásticas y gancho estén montados y sin daños visibles.
 - Confirmar que la batería y las conexiones de alimentación estén aseguradas.
 - Mantener el interruptor principal apagado al conectar la ESP32 por USB.
-- Comprobar que los sensores estén despejados y que el robot tenga una eyoshia o superficie de prueba adecuada delante.
+- Comprobar que los sensores estén despejados y que el robot tenga una escalera o superficie de prueba adecuada delante.
 - El firmware actual considera que el mecanismo de salto arranca cargado. El final de carrera está sin asignar; comprobar físicamente el estado del mecanismo antes de iniciar.
 
 En este manual, **cargar la catapulta** significa colocar la catapulta y sus dos barras. Hazlo únicamente justo antes del uso y con sumo cuidado.

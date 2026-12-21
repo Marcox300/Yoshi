@@ -9,7 +9,7 @@ namespace yoshi {
 
 // FSM autonoma (20 Hz). Espera en IDLE hasta que se pulsa el boton de inicio.
 //  INIT -> IDLE -> APPROACH <-> AVOID -> ALIGN -> SCAN -> PARK -> ARM -> FIRE -> FLIGHT -> LAND_CHECK -> REWIND -> DONE
-//  SCAN gira a los lados: si lo que ve no es un muro plano (eyoshia) -> SIDESTEP -> APPROACH.
+//  SCAN gira a los lados: si lo que ve no es un muro plano (escalera) -> SIDESTEP -> APPROACH.
 // Cualquier fallo -> ERROR (motores en coast, servo sin disparar).
 class Mission {
 public:

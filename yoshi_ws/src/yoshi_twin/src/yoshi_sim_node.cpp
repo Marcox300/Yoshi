@@ -849,7 +849,7 @@ private:
           }
           if (++scan_phase_ >= 3) {
             if (scan_ok_) {
-              RCLCPP_INFO(get_logger(), "SCAN: pared plana confirmada -> eyoshia");
+              RCLCPP_INFO(get_logger(), "SCAN: pared plana confirmada -> escalera");
               set_mission_state(MissionState::PARK);
             } else if (++sidestep_count_ > cfg::MAX_SIDESTEPS) {
               RCLCPP_ERROR(get_logger(), "SCAN: demasiados obstaculos, abortando");
@@ -858,7 +858,7 @@ private:
               side_heading_ = scan_ref_yaw_;
               sidestep_dir_ = (scan_m_[0] >= scan_m_[1]) ? 1.0 : -1.0;  // lado mas libre
               RCLCPP_WARN(
-                get_logger(), "SCAN: obstaculo (no eyoshia) -> esquivando por la %s",
+                get_logger(), "SCAN: obstaculo (no escalera) -> esquivando por la %s",
                 sidestep_dir_ > 0 ? "izquierda" : "derecha");
               set_mission_state(MissionState::SIDESTEP);
             }
@@ -914,7 +914,7 @@ private:
             if (!turn_to_yaw(side_heading_, cfg::SCAN_YAW_TOL_RAD)) {
               side_settle_ = 0;
             } else if (++side_settle_ >= 10) {
-              RCLCPP_INFO(get_logger(), "SIDESTEP completado -> reaproximando a la eyoshia");
+              RCLCPP_INFO(get_logger(), "SIDESTEP completado -> reaproximando a la escalera");
               set_mission_state(MissionState::APPROACH);
             }
             break;
