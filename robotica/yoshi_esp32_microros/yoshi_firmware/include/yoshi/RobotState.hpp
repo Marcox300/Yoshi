@@ -10,6 +10,7 @@ struct RobotData {
     bool imuOk = false, tofLOk = false, tofROk = false;
     ImuSample imu;                 uint64_t imuStampUs = 0;
     uint16_t tofL = TOF_INVALID, tofR = TOF_INVALID;
+    uint32_t tofSeq = 0;                      // +1 por cada par de lecturas nuevo
     float roll = 0, pitch = 0, yaw = 0;       // rad
     bool freeFall = false, impact = false;
     float crankL = 0, crankR = 0;             // rad

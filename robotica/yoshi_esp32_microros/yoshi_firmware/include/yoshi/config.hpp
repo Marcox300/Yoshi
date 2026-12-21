@@ -107,6 +107,13 @@ constexpr float interpTable(float v, const float* x, const float* y, int n)
 }
 constexpr float TOF_MAX_MM = 1200.0f;              // sin lectura = "libre"
 constexpr float TOF_FILTER = 0.5f;                 // EMA (1 = sin filtro)
+// Robustez de los ToF (ObstacleDetector):
+// - mediana de las 3 ultimas lecturas de cada sensor: quita un pico suelto ("muy cerca" o "nada");
+// - un sensor sin lectura conserva su ultimo valor hasta TOF_HOLD_READINGS lecturas (~0.13 s cada una);
+// - si aun asi discrepan mas de TOF_DISAGREE_MM y el que ve mas cerca es el izquierdo (inclinado: ve el
+//   suelo), se usa el derecho para los dos hasta que vuelvan a coincidir. 0 = desactivado.
+constexpr int   TOF_HOLD_READINGS = 3;
+constexpr float TOF_DISAGREE_MM = 100.0f;                                                              // MEDIR
 
 // ------------------------------------------------------------------ IMU
 constexpr float COMP_ALPHA = 0.98f;                // filtro complementario
@@ -125,8 +132,8 @@ constexpr float DIST_PER_CRANK_REV_M = 0.062f;     // sim: ~82 mm/s a ~79 rpm   
 // Duty minimo que mueve las patas: cualquier orden de traccion mas pequena (giros lentos de ALIGN/SCAN, la
 // rueda frenada por el bloqueo de fase) se sube a este valor; si no, el N20 se queda parado zumbando.
 // Medir: con pc_control_motores baja la potencia hasta que el robot ya no gira en sitio, y suma 0.05.
-constexpr float DRIVE_MIN_DUTY = 0.5f;                                                                 // MEDIR
-constexpr float CRUISE = 0.8f;                     // duty de avance
+constexpr float DRIVE_MIN_DUTY = 0.8f;                                                                 // MEDIR
+constexpr float CRUISE = 1.0f;                     // duty de avance (por encima de DRIVE_MIN_DUTY)
 constexpr float SLOW = 0.45f;
 constexpr float TURN = 0.6f;
 constexpr bool  USE_YAW_HOLD = true;

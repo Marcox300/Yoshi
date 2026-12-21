@@ -63,6 +63,8 @@ struct Plant {
     std::mt19937 rng{1};
     double noiseMm = 3;
     bool measuredTof = false;   // reproduce los errores medidos en banco (inverso de las tablas de config.hpp)
+    double leftFloorMm = 0, leftFloorProb = 0;   // ToF izquierdo inclinado: a veces ve el suelo a esta distancia
+    double rightDropProb = 0;                    // ToF derecho: probabilidad de lectura vacia
     static constexpr double WMAX = 8.3, TRACK = 0.10;
     static inline double DEAD = 0.2;          // duty por debajo del cual el motor no mueve las patas (SIM_DEADBAND)
     double yawRate = 0;
@@ -105,6 +107,9 @@ struct Plant {
             if (t > 0 && u >= 0 && u <= 1) best = std::min(best, t);
         }
         double mm = best * 1000;
+        std::uniform_real_distribution<double> u01(0, 1);
+        if (side > 0 && leftFloorMm > 0 && u01(rng) < leftFloorProb) mm = std::min(mm, leftFloorMm);
+        if (side < 0 && u01(rng) < rightDropProb) return TOF_INVALID;
         if (measuredTof && mm < 2000)
             mm = cfg::interpTable(mm, cfg::TOF_REAL, side > 0 ? cfg::TOF_L_RAW : cfg::TOF_R_RAW, cfg::TOF_CAL_N);
         mm += std::normal_distribution<double>(0, noiseMm)(rng);
@@ -122,6 +127,8 @@ struct Scenario {
     double tEnd = 120;
     bool expectDone = true;
     bool measuredTof = true;    // false = ToF perfectos (no casan con las tablas de config.hpp)
+    std::vector<double> rewindPresses = {};   // segundos desde la primera entrada en REWIND (no dependen de CRUISE)
+    double leftFloorMm = 0, leftFloorProb = 0, rightDropProb = 0;   // fallos de los ToF (ver Plant)
 };
 
 static const char* MS[] = {"INIT", "IDLE", "APPROACH", "AVOID", "ALIGN", "PARK", "ARM", "FIRE", "FLIGHT",
@@ -149,6 +156,7 @@ static MissionState run(const Scenario& sc, bool verbose)
     p.segs = sc.segs;
     p.th = sc.th0;
     p.measuredTof = sc.measuredTof;
+    p.leftFloorMm = sc.leftFloorMm; p.leftFloorProb = sc.leftFloorProb; p.rightDropProb = sc.rightDropProb;
 
     uint64_t lastImuUs = 0;
     uint32_t n = 0;
@@ -158,12 +166,17 @@ static MissionState run(const Scenario& sc, bool verbose)
     std::string trace = "INIT";
     double flightStart = -1, nextTof = 0.07;
     int maxWinchMs = 0, winchMs = 0;
+    double rewindT = -1;
 
     for (int ms = 0; ms < (int)(sc.tEnd * 1000); ms++) {
         g_simT = ms / 1000.0;
         // button
         g_gpioLevel[0] = 1;
         for (double t : sc.presses) if (g_simT >= t && g_simT < t + 0.1) g_gpioLevel[0] = 0;
+        if (rewindT < 0 && r->mission.state() == MissionState::REWIND) rewindT = g_simT;
+        if (rewindT >= 0)
+            for (double t : sc.rewindPresses)
+                if (g_simT >= rewindT + t && g_simT < rewindT + t + 0.1) g_gpioLevel[0] = 0;
         // plant
         MissionState ms_ = r->mission.state();
         bool flying = flightStart >= 0 && g_simT - flightStart < 0.45;
@@ -183,7 +196,7 @@ static MissionState run(const Scenario& sc, bool verbose)
         }
         if (g_simT >= nextTof) {
             uint16_t l = p.tof(+1), rr = p.tof(-1);
-            r->state.modify([&](RobotData& d) { d.tofL = l; d.tofR = rr; });
+            r->state.modify([&](RobotData& d) { d.tofL = l; d.tofR = rr; d.tofSeq++; });
             nextTof += cfg::TOF_LONG_RANGE ? 0.13 : 0.071;   // dos lecturas seguidas + 5 ms
         }
 
@@ -249,13 +262,16 @@ int main(int argc, char** argv)
         {"wall ahead, robot 12 deg off", {wall}, 0.21, {1.0}, 120, true},
         {"narrow box (10 cm) at 0.6 m, wall at 1.5 m", {{0.6, -0.05, 0.6, 0.05}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"stop with button during APPROACH, then restart", {wall}, 0.0, {1.0, 3.0, 5.0, 8.0}, 150, true},
-        {"stop during REWIND (winch running), then restart", {wall}, 0.0, {1.0, 27.0, 33.0, 40.0}, 150, true},
+        {"stop during REWIND (winch running), then restart", {wall}, 0.0, {1.0}, 150, true, true, {0.5, 6.5, 13.5}},
         {"second run after DONE", {wall}, 0.0, {1.0, 60.0, 61.0}, 150, true},
         {"box 20 cm at 0.6 m, wall at 1.5 m", {{0.6, -0.10, 0.6, 0.10}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"box 30 cm at 0.6 m, wall at 1.5 m", {{0.6, -0.15, 0.6, 0.15}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"box 30 cm offset left, wall at 1.5 m", {{0.6, -0.05, 0.6, 0.25}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"wall ahead, robot -12 deg off", {wall}, -0.21, {1.0}, 120, true},
         {"nothing ahead", {}, 0.0, {1.0}, 100, false},
+        // ToF izquierdo inclinado (40 % de las lecturas ven el suelo a 22 cm) y derecho con 15 % de lecturas vacias
+        {"tilted left ToF + right dropouts", {wall}, 0.0, {1.0}, 120, true, true, {}, 220, 0.4, 0.15},
+        {"tilted left ToF + right dropouts, 12 deg off", {wall}, 0.21, {1.0}, 120, true, true, {}, 220, 0.4, 0.15},
     };
     int fails = 0;
     for (auto& s : sc) {

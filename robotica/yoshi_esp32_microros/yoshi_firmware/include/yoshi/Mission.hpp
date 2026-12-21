@@ -45,7 +45,7 @@ private:
     bool autoStart_ = cfg::AUTO_START;                       // se consume al primer arranque
     // ALIGN: rumbo estimado de la normal de la pared (yaw IMU - angulo ToF), promediado
     float wallYaw_ = 0;
-    bool wallYawOk_ = false;
+    bool wallYawOk_ = false, wallYawGuess_ = false;   // guess: rumbo de APPROACH (izquierdo ignorado)
     int split_ = 0, logCnt_ = 0;
 };
 

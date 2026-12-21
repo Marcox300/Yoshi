@@ -42,8 +42,8 @@ bool Mission::scanMatches(float a, const ObstacleInfo& ob) const
 {
     float m = (scanM0_ + cfg::TOF_X_MM) / std::max(std::cos(a), 0.3f) - cfg::TOF_X_MM;
     float dl = 0.5f * cfg::TOF_SEPARATION_MM * std::tan(a);
-    return std::fabs(ob.distLeft - (m + dl)) < cfg::SCAN_TOL_MM &&
-           std::fabs(ob.distRight - (m - dl)) < cfg::SCAN_TOL_MM;
+    bool leftFits = !ob.leftOk || std::fabs(ob.distLeft - (m + dl)) < cfg::SCAN_TOL_MM;   // ignorado: no cuenta
+    return leftFits && std::fabs(ob.distRight - (m - dl)) < cfg::SCAN_TOL_MM;
 }
 
 // Mide a +25, -25 y 0 grados. Las tres medidas deben encajar con un muro plano a la distancia inicial.
@@ -64,7 +64,8 @@ void Mission::updateScan(bool entry, const ObstacleInfo& ob)
 
     float a = wrapPi(att_.yaw() - scanYaw_);
     bool ok = scanMatches(a, ob);
-    ESP_LOGI(TAG, "SCAN %+.0f deg: L/R = %.0f/%.0f mm (m0 %.0f) %s", a * 57.29578f, ob.distLeft, ob.distRight,
+    ESP_LOGI(TAG, "SCAN %+.0f deg: L/R = %.0f%s/%.0f mm (m0 %.0f) %s", a * 57.29578f, ob.leftRaw,
+             ob.leftOk ? "" : "(ignorado)", ob.distRight,
              scanM0_, ok ? "encaja" : "NO encaja");
     if (!ok) scanOk_ = false;
     if (phase_ < 2) scanM_[phase_] = 0.5f * (ob.distLeft + ob.distRight);
@@ -91,7 +92,7 @@ void Mission::startSidestep(float heading, int dir)
 // cuando el robot gira despacio (el ToF llega ~70 ms tarde) y el giro se cierra con el yaw del giroscopio.
 void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
 {
-    if (entry) { drive_.holdPhase(true); stable_ = lost_ = split_ = 0; wallYawOk_ = false; }
+    if (entry) { drive_.holdPhase(true); stable_ = lost_ = split_ = 0; wallYawOk_ = wallYawGuess_ = false; }
     if (t_ > cfg::ALIGN_TIMEOUT_S) { go(MissionState::ERROR); return; }
 
     if (ob.minDist >= cfg::RISER_DETECT_MM) {                // ha perdido el riser
@@ -112,12 +113,17 @@ void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
     split_ = 0;
 
     float yaw = att_.yaw();
-    if (std::fabs(att_.last().gz) < cfg::ALIGN_EST_MAX_RATE_DPS) {
+    if (ob.leftOk && std::fabs(att_.last().gz) < cfg::ALIGN_EST_MAX_RATE_DPS) {   // angulo solo con los dos ToF
         float meas = yaw - ob.angle;                         // + izq lejos -> la normal queda a la derecha
-        wallYaw_ = wallYawOk_ ? wallYaw_ + cfg::ALIGN_EST_GAIN * wrapPi(meas - wallYaw_) : meas;
+        wallYaw_ = (wallYawOk_ && !wallYawGuess_) ? wallYaw_ + cfg::ALIGN_EST_GAIN * wrapPi(meas - wallYaw_) : meas;
         wallYawOk_ = true;
+        wallYawGuess_ = false;
     }
-    if (!wallYawOk_) { drive_.stop(); return; }
+    if (!wallYawOk_) {
+        if (ob.leftOk) { drive_.stop(); return; }                       // girando aun: espera a medir el angulo
+        wallYaw_ = headingRef_;                                          // sin el izquierdo: rumbo de APPROACH
+        wallYawOk_ = wallYawGuess_ = true;                               // hasta la primera medida con los dos
+    }
 
     float eYaw = wrapPi(wallYaw_ - yaw);
     float eGap = ob.gapMm - cfg::ALIGN_GAP_TARGET_MM;
@@ -138,8 +144,8 @@ void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
         v = eGap > 0 ? cfg::SLOW : -cfg::SLOW;
     drive_.drive(v, w);
     if (++logCnt_ % 10 == 0)                                            // 2 Hz: por que sigue en ALIGN
-        ESP_LOGI(TAG, "ALIGN L/R %.0f/%.0f mm gap %.0f (%.0f-%.0f) rumbo %+.1f deg (tol %.1f) v %.2f w %+.2f", ob.distLeft,
-                 ob.distRight, ob.gapMm, cfg::FIRE_GAP_MIN_MM, cfg::FIRE_GAP_MAX_MM, eYaw * 57.29578f,
+        ESP_LOGI(TAG, "ALIGN L/R %.0f%s/%.0f mm gap %.0f (%.0f-%.0f) rumbo %+.1f deg (tol %.1f) v %.2f w %+.2f", ob.leftRaw,
+                 ob.leftOk ? "" : "(ignorado)", ob.distRight, ob.gapMm, cfg::FIRE_GAP_MIN_MM, cfg::FIRE_GAP_MAX_MM, eYaw * 57.29578f,
                  cfg::ALIGN_ANGLE_TOL_RAD * 57.29578f, v, w);
 }
 
@@ -190,7 +196,7 @@ void Mission::update(float dt)
         else if (st_ != MissionState::INIT) { ESP_LOGW(TAG, "parada por boton"); go(MissionState::ERROR); }
     }
     RobotData s = state_.get();
-    ObstacleInfo ob = obs_.evaluate(s.tofL, s.tofR);
+    ObstacleInfo ob = obs_.evaluate(s.tofL, s.tofR, s.tofSeq);
     bool e = entry_;
     entry_ = false;
     t_ += dt;

@@ -66,7 +66,7 @@ static void tofTask(void* arg)
         uint16_t l = r.tofL.readMm();
         uint16_t rr = r.tofR.readMm();
         uint32_t ms = static_cast<uint32_t>((esp_timer_get_time() - t0) / 1000);
-        r.state.modify([&](RobotData& d) { d.tofL = l; d.tofR = rr; });
+        r.state.modify([&](RobotData& d) { d.tofL = l; d.tofR = rr; d.tofSeq++; });
         s_tofCycles++; s_tofSumMs += ms;
         if (ms > s_tofMaxMs) s_tofMaxMs = ms;
         s_tofInvalid += (l == TOF_INVALID) + (rr == TOF_INVALID);

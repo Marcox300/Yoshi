@@ -75,9 +75,15 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 - Calibracion de los ToF: `TOF_L_RAW` / `TOF_R_RAW` -> `TOF_REAL` en `config.hpp` (lectura cruda frente a una pared
   a distancias conocidas; se interpola por tramos). 10 mm de diferencia sin corregir dejan el robot ~7 grados torcido.
   Si mueves un sensor, vuelve a medir. Prueba la logica antes de flashear con [`firmware_sim`](../firmware_sim).
-- `DRIVE_MIN_DUTY` (0,5): duty minimo de traccion. Cualquier orden menor (giros lentos de ALIGN/SCAN, la rueda que
+- `DRIVE_MIN_DUTY` (0,8; `CRUISE` 1,0): duty minimo de traccion; las patas necesitan 80-100 %. Cualquier orden menor (giros lentos de ALIGN/SCAN, la rueda que
   frena el bloqueo de fase) se sube a ese valor; por debajo los N20 zumban sin mover las patas y ALIGN se quedaba
   quieto hasta su timeout. Mídelo: baja la potencia en `pc_control_motores` hasta que el robot no gire en sitio y suma 0,05.
+- ToF mas robustos (`ObstacleDetector`): mediana de las 3 ultimas lecturas de cada sensor (quita picos sueltos),
+  un sensor sin lectura conserva la ultima hasta `TOF_HOLD_READINGS` lecturas, y si el izquierdo ve mas de
+  `TOF_DISAGREE_MM` (100 mm) mas cerca que el derecho se toma como falso (inclinado, ve el suelo) y se usa el
+  derecho para los dos hasta que vuelvan a coincidir; mientras, ALIGN usa el rumbo de APPROACH. El log marca
+  `L/R 220(ignorado)/1200`. Si el izquierdo ve el suelo *siempre* no hay arreglo por software: entre 22 y 32 cm
+  su lectura parece una pared; hay que enderezarlo (mejor un par de grados hacia arriba).
 - En ALIGN el monitor serie saca cada 0,5 s `ALIGN L/R ... gap ... rumbo ... v ... w ...`: distancias, error de rumbo
   y ordenes de avance (v) y giro (w), antes de aplicar `DRIVE_MIN_DUTY`.
 - ALIGN se cuadra con el giroscopio: promedia el rumbo de la pared (yaw - angulo de los ToF) y gira hasta él mientras
