@@ -14,13 +14,26 @@ saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 | Tarea | Prioridad | Periodo / comportamiento | Responsabilidad |
 |---|---:|---|---|
 | `control` | 8 | 10 ms (100 Hz), con `vTaskDelayUntil` | Actualiza tracción, salto, odometría y LED; ejecuta la misión cada 5 ciclos (20 Hz). |
-| `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la escalera. Las lecturas son bloqueantes y el presupuesto configurado es de unos 33 ms por sensor; por ello la frecuencia efectiva es menor que la del control. |
-| `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil` | Lee el MPU6050 y guarda la muestra y su marca de tiempo. |
+| `tof` | 7 | Lee ambos sensores en secuencia y espera 5 ms | Actualiza las distancias usadas para detectar obstáculos y verificar la escalera. Las lecturas son bloqueantes y en largo alcance (`TOF_LONG_RANGE`) cada sensor tarda unos 60 ms; por ello la frecuencia efectiva es menor que la del control. |
+| `imu` | 6 | 10 ms (100 Hz), con `vTaskDelayUntil`, pila 4096 | Lee el MPU6050, guarda la muestra y su marca de tiempo, y resetea el bus I2C si se ha colgado. |
 | `uros` | `CONFIG_MICRO_ROS_APP_TASK_PRIO` (5 en la configuración comentada) | Publica con periodo base de 20 ms (50 Hz); reintenta conexión cada 2 s si no encuentra agente | Publica telemetría y gestiona conexión y reconexión micro-ROS. |
 
 Los datos que comparten las tareas pasan por `RobotState`, protegido con un mutex: las tareas de sensores escriben muestras y el control escribe el estado calculado; ROS toma una copia para publicar. `vTaskDelayUntil` mantiene el ritmo periódico de control e IMU. El periodo de 50 Hz de ROS es la cadencia base; si publicar o sincronizar tarda más, la tarea puede demorarse.
 
-En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la escalera; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 33 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
+En el core 1, control tiene la prioridad más alta porque acciona motores y mecanismos con un ciclo de 10 ms. También lee los contadores PCNT de los encoders al ejecutar `DriveTrain::update()`; los encoders no son tareas separadas y PCNT cuenta flancos por hardware sin esperar a que corra el control. ToF va a continuación porque sus distancias son necesarias para detectar obstáculos y verificar la escalera; la IMU queda después y sigue ejecutándose a 100 Hz cuando está lista. micro-ROS está fijado al core 0 para separar publicación y reconexión del control del robot; comparte ese core con el trabajo de red/WiFi. La prioridad no reduce el tiempo de medición: cada lectura ToF puede bloquear unos 60 ms, así que la tarea no produce datos a 100 Hz aunque tenga prioridad alta.
+
+## Bus I2C compartido (2 ToF + MPU6050)
+Las tareas `imu` y `tof` usan el mismo bus. El driver `i2c_master` de ESP-IDF serializa las transacciones (una cada
+vez, con un mutex por bus), así que no se mezclan; lo que cambia es el tiempo: una lectura de la IMU puede esperar a
+que termine la transacción ToF en curso. Estimación a 100 kHz: IMU (14 bytes, 100 Hz) ~17 % del bus; cada medida ToF
+en largo alcance ~17 ms de bus en ~65 ms (configuración, sondeo cada 2 ms y lectura de 12 bytes), ~26 %. Total ~45 %.
+- Cada `I2C_STATS_PERIOD_MS` (5 s) la tarea `imu` saca por el monitor serie: lecturas IMU, tiempo medio y máximo de
+  cada una (incluida la espera al ToF; ~2 ms y ~4 ms esperados), errores, ciclos ToF (dos sensores; ~130 ms esperados),
+  lecturas ToF sin valor y resets del bus. `idf.py monitor` y busca `I2C:`.
+- Si un driver ve el controlador colgado (`ESP_ERR_INVALID_STATE` / `ESP_ERR_TIMEOUT`, p. ej. por ruido de los
+  motores), la tarea `imu` resetea el bus (`i2c_master_bus_reset`, como mucho cada 500 ms).
+- Si el máximo de la IMU pasa de ~8 ms o hay errores, prueba `I2C_HZ = 400000` en `config.hpp` (los tres chips lo
+  admiten; necesita pull-ups externos de 4,7-10 kΩ, que suelen llevar las placas de los sensores).
 
 ## Pines
 Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una salida en 34-39, no compila.
@@ -50,7 +63,12 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 3. La señal es de un canal y no detecta el sentido. El firmware firma cada delta de PCNT con el último duty ordenado para esa rueda; en parada deja de sumar pulsos.
 
 ## Uso
-- Boton BOOT de la placa (GPIO 0; `START_PIN` en config). No lo mantengas pulsado al encender. Pulsar en IDLE inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia.
+- Arranque: la mision empieza sola `AUTO_START_DELAY_S` (3 s) despues de llegar a IDLE tras encender; el interruptor
+  de alimentacion hace de boton de inicio. Solo una vez por encendido: tras DONE o ERROR, apaga y enciende (o usa el
+  boton). Deja el robot quieto al encender: el giroscopio se calibra ~2 s. `AUTO_START=false` vuelve al boton.
+- Boton BOOT de la placa (GPIO 0; `START_PIN` en config), opcional. No lo mantengas pulsado al encender. Pulsar en IDLE
+  inicia la mision; pulsar en marcha la para (ERROR, motores libres); pulsar en DONE/ERROR la reinicia (y espera otra
+  pulsacion en IDLE).
 - El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. No hay encoder en el winch.
 - Para tu propio control desde main: `robot.autoMission = false`.
 

@@ -29,7 +29,9 @@ bool TofSensor::begin()
         ESP_LOGW(TAG, "VL53L0X (XSHUT %d) no responde: %s", (int)xshut_, esp_err_to_name(err));
         return ok_ = false;
     }
-    vl53l0x_set_timing_budget_us(&dev_, cfg::TOF_BUDGET_US);
+    err = cfg::TOF_LONG_RANGE ? vl53l0x_configure_long_range(&dev_)
+                              : vl53l0x_set_timing_budget_us(&dev_, cfg::TOF_BUDGET_US);
+    if (err != ESP_OK) ESP_LOGW(TAG, "VL53L0X (XSHUT %d): no se pudo configurar el modo", (int)xshut_);
     err = vl53l0x_set_address(&dev_, addr_);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "no se pudo mover a 0x%02X: %s", addr_, esp_err_to_name(err));
@@ -43,7 +45,9 @@ uint16_t TofSensor::readMm()
 {
     if (!ok_) return TOF_INVALID;
     vl53l0x_measurement_t m;
-    if (vl53l0x_read_single(&dev_, &m) != ESP_OK || !m.valid) return TOF_INVALID;
+    esp_err_t err = vl53l0x_read_single(&dev_, &m);
+    bus_.noteError(err);
+    if (err != ESP_OK || !m.valid) return TOF_INVALID;
     return m.distance_mm;
 }
 

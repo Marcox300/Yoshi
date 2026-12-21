@@ -4,10 +4,11 @@
 #include "yoshi/JumpMechanism.hpp"
 #include "yoshi/ObstacleDetector.hpp"
 #include "yoshi/RobotState.hpp"
+#include "yoshi/config.hpp"
 
 namespace yoshi {
 
-// FSM autonoma (20 Hz). Espera en IDLE hasta que se pulsa el boton de inicio.
+// FSM autonoma (20 Hz). Tras encender sale de IDLE sola (AUTO_START); despues espera el boton de inicio.
 //  INIT -> IDLE -> APPROACH <-> AVOID -> ALIGN -> SCAN -> PARK -> ARM -> FIRE -> FLIGHT -> LAND_CHECK -> REWIND -> DONE
 //  SCAN gira a los lados: si lo que ve no es un muro plano (escalera) -> SIDESTEP -> APPROACH.
 // Cualquier fallo -> ERROR (motores en coast, servo sin disparar).
@@ -41,6 +42,7 @@ private:
     float scanYaw_ = 0, scanM0_ = 0, scanM_[2] = {0, 0}, sideHeading_ = 0, sideX0_ = 0, sideY0_ = 0;
     int settle_ = 0, sidesteps_ = 0, sideDir_ = 1;
     bool scanOk_ = true;
+    bool autoStart_ = cfg::AUTO_START;                       // se consume al primer arranque
     // ALIGN: rumbo estimado de la normal de la pared (yaw IMU - angulo ToF), promediado
     float wallYaw_ = 0;
     bool wallYawOk_ = false;

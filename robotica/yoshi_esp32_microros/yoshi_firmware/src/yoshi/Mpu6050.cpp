@@ -16,12 +16,16 @@ static constexpr int I2C_TIMEOUT_MS = 100;
 esp_err_t Mpu6050::writeReg(uint8_t reg, uint8_t val)
 {
     uint8_t b[2] = {reg, val};
-    return i2c_master_transmit(dev_, b, 2, I2C_TIMEOUT_MS);
+    esp_err_t e = i2c_master_transmit(dev_, b, 2, I2C_TIMEOUT_MS);
+    bus_.noteError(e);
+    return e;
 }
 
 esp_err_t Mpu6050::readRegs(uint8_t reg, uint8_t* dst, size_t len)
 {
-    return i2c_master_transmit_receive(dev_, &reg, 1, dst, len, I2C_TIMEOUT_MS);
+    esp_err_t e = i2c_master_transmit_receive(dev_, &reg, 1, dst, len, I2C_TIMEOUT_MS);
+    bus_.noteError(e);
+    return e;
 }
 
 bool Mpu6050::begin()

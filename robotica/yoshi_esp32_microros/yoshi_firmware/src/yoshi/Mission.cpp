@@ -181,7 +181,7 @@ void Mission::update(float dt)
 {
     if (pressReq_) {
         pressReq_ = false;
-        if (st_ == MissionState::IDLE) { sidesteps_ = 0; go(MissionState::APPROACH); }
+        if (st_ == MissionState::IDLE) { autoStart_ = false; sidesteps_ = 0; go(MissionState::APPROACH); }
         else if (st_ == MissionState::DONE || st_ == MissionState::ERROR) go(MissionState::INIT);
         else if (st_ != MissionState::INIT) { ESP_LOGW(TAG, "parada por boton"); go(MissionState::ERROR); }
     }
@@ -215,7 +215,13 @@ void Mission::update(float dt)
             break;
 
         case MissionState::IDLE:
-            drive_.stop();                    // espera el boton (buttonPressed)
+            drive_.stop();                    // espera el boton (buttonPressed) o el arranque automatico
+            if (autoStart_ && t_ >= cfg::AUTO_START_DELAY_S) {
+                ESP_LOGI(TAG, "arranque automatico");
+                autoStart_ = false;
+                sidesteps_ = 0;
+                go(MissionState::APPROACH);
+            }
             break;
 
         case MissionState::APPROACH: {

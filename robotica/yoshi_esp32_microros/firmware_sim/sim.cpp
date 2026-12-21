@@ -183,7 +183,7 @@ static MissionState run(const Scenario& sc, bool verbose)
         if (g_simT >= nextTof) {
             uint16_t l = p.tof(+1), rr = p.tof(-1);
             r->state.modify([&](RobotData& d) { d.tofL = l; d.tofR = rr; });
-            nextTof += 0.071;
+            nextTof += cfg::TOF_LONG_RANGE ? 0.13 : 0.071;   // dos lecturas seguidas + 5 ms
         }
 
         if (ms % 10 != 0) continue;
@@ -242,6 +242,7 @@ int main(int argc, char** argv)
     Seg wall{1.0, -1.5, 1.0, 1.5};
     std::vector<Scenario> sc = {
         {"wall ahead, square", {wall}, 0.0, {1.0}, 120, true},
+        {"power on, no button (AUTO_START)", {wall}, 0.0, {}, 120, true},
         {"wall ahead, robot 12 deg off", {wall}, 0.21, {1.0}, 120, true},
         {"narrow box (10 cm) at 0.6 m, wall at 1.5 m", {{0.6, -0.05, 0.6, 0.05}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"stop with button during APPROACH, then restart", {wall}, 0.0, {1.0, 3.0, 5.0, 8.0}, 150, true},

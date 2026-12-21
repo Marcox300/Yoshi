@@ -76,7 +76,10 @@ constexpr ledc_channel_t CH_N20L = LEDC_CHANNEL_0, CH_N20R = LEDC_CHANNEL_1,
 constexpr uint32_t SERVO_MIN_US = 500, SERVO_MAX_US = 2400;
 
 // ------------------------------------------------------------------ ToF
-constexpr uint32_t TOF_BUDGET_US = 33000;          // ~33 ms por medida (dos sensores ~ 15 Hz)
+// Modo largo alcance (60 ms por medida, dos sensores ~7 Hz), como electronics/pruebas_realizadas/prueba_electronica,
+// con el que se midieron las tablas TOF_*_RAW. Si lo cambias, vuelve a medir las tablas.
+constexpr bool TOF_LONG_RANGE = true;
+constexpr uint32_t TOF_BUDGET_US = 33000;          // solo si TOF_LONG_RANGE = false (~15 Hz los dos)
 constexpr float TOF_SEPARATION_MM = 80.0f;         // entre los dos sensores
 constexpr float TOF_FRONT_OFFSET_MM = 5.4f;        // sensor adelantado respecto al frente del chasis (CAD)
 // Calibracion por sensor: lectura cruda -> distancia real (mm), por tramos lineales (fuera de la tabla se
@@ -139,6 +142,10 @@ constexpr float ALIGN_GAP_TARGET_MM = 0.5f * (FIRE_GAP_MIN_MM + FIRE_GAP_MAX_MM)
 constexpr float ALIGN_SPLIT_MM = 150.0f;           // un ToF ve mucho mas lejos que el otro: obstaculo estrecho
 constexpr int   ALIGN_SPLIT_CYCLES = 20;           // 1 s seguido -> SIDESTEP
 constexpr float AVOID_MIN_TURN_S = 0.5f, AVOID_TURN_TIMEOUT_S = 6.0f, AVOID_FWD_S = 1.5f;
+// Arranque: la mision empieza sola al encender (el interruptor de alimentacion hace de boton de inicio),
+// solo una vez por encendido. El boton BOOT sigue parando y reiniciando si se alcanza.
+constexpr bool  AUTO_START = true;
+constexpr float AUTO_START_DELAY_S = 3.0f;         // en IDLE antes de moverse (soltar el robot)
 constexpr float APPROACH_TIMEOUT_S = 90.0f, ALIGN_TIMEOUT_S = 25.0f, PARK_TIMEOUT_S = 10.0f;
 constexpr float ARM_TIMEOUT_S = 25.0f, REWIND_TIMEOUT_S = 25.0f;
 constexpr float FLIGHT_TIMEOUT_S = 4.0f, LAND_SETTLE_S = 1.0f;
@@ -183,6 +190,7 @@ constexpr uint32_t PUB_JOINT_EVERY = 4;            // ~12 Hz
 constexpr uint32_t PUB_ODOM_EVERY = 5;             // 10 Hz
 constexpr uint32_t PUB_RANGE_EVERY = 5;            // 10 Hz
 constexpr uint32_t PUB_STATE_EVERY = 25;           // 2 Hz
+constexpr uint32_t I2C_STATS_PERIOD_MS = 5000;     // log de tiempos del bus I2C (0 = desactivado)
 
 }  // namespace cfg
 }  // namespace yoshi
