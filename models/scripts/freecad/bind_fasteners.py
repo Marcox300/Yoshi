@@ -3,7 +3,7 @@ Link the screw holes of the hand-made parts in jordan.FCStd to the `fasteners` s
 
     In the GUI: open jordan.FCStd, run build_hexapod_mounts.py first (it creates the `fasteners` sheet),
     then Macro > Macros... > bind_fasteners.py > Execute, check the report, save.
-    FreeCADCmd scripts/freecad/bind_fasteners.py  # headless dry run on models/cad/jordan.FCStd; nothing saved
+    FreeCADCmd models/scripts/freecad/bind_fasteners.py  # headless dry run on models/cad/jordan.FCStd; nothing saved
 
 Only holes whose meaning is clear are linked; every value must already equal the table's, so nothing changes size
 (checked: every body's volume before / after). Already-linked entries are skipped, so it can run again.
@@ -61,7 +61,7 @@ def main():
     if App.GuiUp and App.ActiveDocument is not None and "JORDAN" not in os.environ:
         doc = App.ActiveDocument
     else:
-        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "models", "cad", "jordan.FCStd"))
+        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "..", "models", "cad", "jordan.FCStd"))
     fs = doc.getObject("fasteners")
     if fs is None:
         raise RuntimeError("no `fasteners` sheet: run build_hexapod_mounts.py first")

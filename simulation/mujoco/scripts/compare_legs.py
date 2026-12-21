@@ -1,4 +1,4 @@
-"""Compare leg designs and leg motors on the same robot  -> ../docs/analysis/simulation_results/legs_compare.json
+"""Compare leg designs and leg motors on the same robot  -> ../../docs/analysis/simulation_results/legs_compare.json
 
     python scripts/compare_legs.py              # ~3 min on 8 cores
     python scripts/compare_legs.py --quick      # fewer jump samples
@@ -24,7 +24,7 @@ import build_model as B
 from jump_sim import one
 from walk_sim import mission, spin, straight
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "analysis" / "simulation_results"
+OUT = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "simulation_results"
 QUICK = "--quick" in sys.argv
 COMBOS = [dict(LEGS=l, LEG_MOTOR=m) for l, m in product(("fourbar", "hexapod"), ("n20", "tt"))]
 DROPS = dict(fourbar=(0.0, 1.0, 2.0, 3.0), hexapod=(-4.0, -2.0, 0.0, 2.0, 4.0))

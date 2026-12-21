@@ -90,13 +90,13 @@ ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
 Con el workspace de ROS 2 compilado, abre otra terminal, carga el entorno del workspace y ejecuta:
 
 ```bash
-cd yoshi_ws
+cd simulation/yoshi_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 ros2 launch yoshi_bringup simulation.launch.py mode:=twin
 ```
 
-El launch abre Gazebo y RViz2 en modo espejo. La ESP32 debe estar encendida y publicando sus topics. Para ver los tipos, valores y frecuencias con más detalle, consulta el [README del gemelo digital](../../yoshi_ws/src/yoshi_twin/README.md) y el [README del workspace ROS 2](../../yoshi_ws/README.md).
+El launch abre Gazebo y RViz2 en modo espejo. La ESP32 debe estar encendida y publicando sus topics. Para ver los tipos, valores y frecuencias con más detalle, consulta el [README del gemelo digital](../../simulation/yoshi_ws/src/yoshi_twin/README.md) y el [README del workspace ROS 2](../../simulation/yoshi_ws/README.md).
 
 ## 9. Teleoperación para pruebas de electrónica
 

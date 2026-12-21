@@ -34,14 +34,14 @@ under the plate centre. All lengths in mm.
 
 | Field | Meaning | What to look for |
 |---|---|---|
-| `total_g` | Whole robot | Each +100 g costs ~0.5 J of jump. Estimates until the parts are weighed (`MASS` in `simulation/config/params.py`). |
+| `total_g` | Whole robot | Each +100 g costs ~0.5 J of jump. Estimates until the parts are weighed (`MASS` in `simulation/mujoco/config/params.py`). |
 | `moving_g` | What the bands shoot down: carriage, struts, foot, LM8SUUs, ⅓ of the latex | |
 | `com_off_thrust_mm` | Distance from the centre of mass to the thrust line (through the foot sole, along the rods). + = forward | **Within ±10 mm**. Further out and the robot pitches in flight. |
 | `com_mm` | Centre of mass (x, y, z) | y should stay near 0. |
 | `tilt_deg` | Launcher axis from vertical (set by the wedge) | 25° → thrust at 65° from the floor. |
 | `foot_sole_mm` | Jump foot above the floor, robot on its skids | ≤ 6 mm, otherwise the bands lose energy before it touches. |
 | `leg_feet_below_skids_mm` | How far the leg feet reach below the skids at their lowest, per side | **~3 mm.** Below ~2 mm the skids drag and walking slows down a lot. |
-| `mass by group` | Grams per part group, the same table as `../mechanical/BUDGET.md` | Weigh the real parts and update `MASS` in `simulation/config/params.py`. |
+| `mass by group` | Grams per part group, the same table as `../mechanical/BUDGET.md` | Weigh the real parts and update `MASS` in `simulation/mujoco/config/params.py`. |
 | `foot_x_mm`, `battery_shift_mm`, `chassis_len_wid_mm` | Foot position, battery shift used for the `COM_OFFSET` tests (0 = where the CAD has it), plate size | Reference only. |
 
 ## 2. Size

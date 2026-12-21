@@ -30,21 +30,21 @@ Mission: walk → the ToF finds the riser → stop ~180–210 mm from it → par
 ## Quick start
 
 ```bash
-cd simulation
+cd simulation/mujoco
 pip install -r config/requirements.txt      # mujoco, numpy, imageio
 python scripts/build_model.py              # mass / CoM / size report
 python scripts/cad_check.py                # size vs box, mass, walking, jump robustness (~1 min)
 python scripts/play.py                     # drive and fire it yourself (W/A/S/D, P, F, L)
 ```
 
-After editing the CAD, run `FreeCADCmd simulation/scripts/export_meshes.py`, then `python simulation/scripts/cad_check.py`.
-For printing, run `FreeCADCmd scripts/freecad/export_stl.py` from the repository root.
+After editing the CAD, run `FreeCADCmd simulation/mujoco/scripts/export_meshes.py`, then `python simulation/mujoco/scripts/cad_check.py`.
+For printing, run `FreeCADCmd models/scripts/freecad/export_stl.py` from the repository root.
 How to read the output: [`../analysis/CAD_CHECK.md`](../analysis/CAD_CHECK.md).
 
 ## Current status (14 Nov)
 
 The CAD is complete for the mechanics: hexapod legs + N20 (chosen 13 Nov), leg hardware, foot sleeves, battery
-pack, driver holders, latch switch and power switch. From `simulation/scripts/cad_check.py` on the current CAD:
+pack, driver holders, latch switch and power switch. From `simulation/mujoco/scripts/cad_check.py` on the current CAD:
 
 - **998 g** total (estimate), 72 g moving. Centre of mass 4.6 mm in front of the thrust line (limit ±10).
 - **Fits the box:** 186 × 244 × 223 mm at the start (x forward × y wide × z high). Width is the tight one:
@@ -79,11 +79,11 @@ Tick the boxes as things get done; put your name after a task when you take it.
   N20 shaft, a TB6612 in its holder, the KCD11 in its panel, the KW12-3 in the bridge notch
 - [ ] Print the base and the legs (in `models/stl/`, quantities in `BOM.md` §1)
 - [ ] N20 shaft: measure it; longer than 8 mm → 2 mm spacer or trim (see BOM §6)
-- [ ] Weigh every printed and bought part; update `MASS` in `simulation/config/params.py`, re-run `simulation/scripts/cad_check.py`
+- [ ] Weigh every printed and bought part; update `MASS` in `simulation/mujoco/config/params.py`, re-run `simulation/mujoco/scripts/cad_check.py`
 - [ ] Measure the assembled robot against the 25 cm box (width has only 6 mm spare)
 
 ### 4. Launcher tests (on the bench, before the chassis)
-- [ ] Band force: luggage scale at the latched and the fired length → band stiffness (`BAND_G` in `simulation/config/params.py`)
+- [ ] Band force: luggage scale at the latched and the fired length → band stiffness (`BAND_G` in `simulation/mujoco/config/params.py`)
 - [ ] Latch: holds the full band load, releases cleanly with the SG90, re-catches when the winch pulls back
 - [ ] Latch switch: clicks after the hook has caught and before the carriage reaches the bridge (`contactAbove`)
 - [ ] Winch: time to load, current at full stretch, stops on the latch switch (it must never stall)
@@ -100,12 +100,12 @@ Tick the boxes as things get done; put your name after a task when you take it.
 - [ ] Walking: both cranks held half a turn apart with the encoders; steer straight with the IMU heading; tank turns
 - [ ] Find the step: distance and angle to the riser from the two ToFs; square up and stop ~180 mm away
 - [ ] Jump: park the legs (robot on its skids), fire, detect landing, rewind (slack the cord before firing, stop on
-  the switch). Fallback if the crank angle is lost: fire on the move (`../../simulation/README.md` → "Firing on the move")
+  the switch). Fallback if the crank angle is lost: fire on the move (`../../simulation/mujoco/README.md` → "Firing on the move")
 - [ ] Mission state machine (walk → find riser → align → park → fire → land → rewind) with a stop button
 
 ### 7. Simulation
 - [ ] Calibrate with the measured masses, band force, foot grip and walking speed
-- [ ] Put the measured N20 stall torque and loaded rpm in `MOTORS` (`simulation/config/params.py`); foot grip with the sleeves
+- [ ] Put the measured N20 stall torque and loaded rpm in `MOTORS` (`simulation/mujoco/config/params.py`); foot grip with the sleeves
 - [ ] Jumps with the robot not square to the riser (`yaw0_deg`)
 - [ ] Run the firmware's control logic (stopping distance, alignment, heading control) in the sim
 - [ ] Add what is not modelled yet: cord drag on the foot, sensor noise, part flex

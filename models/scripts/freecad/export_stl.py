@@ -1,7 +1,7 @@
 """
 Export every printed part of models/cad/jordan.FCStd as an STL for slicing (run with FreeCAD, not the venv):
 
-    FreeCADCmd scripts/freecad/export_stl.py
+    FreeCADCmd models/scripts/freecad/export_stl.py
     JORDAN=/path/to/other.FCStd FreeCADCmd export_stl.py
 
 One file per part, in mm, in the part's own coordinates (orient it in the slicer). Mirrored parts get
@@ -14,7 +14,7 @@ import FreeCAD
 import MeshPart
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CAD = os.environ.get("JORDAN") or os.path.join(ROOT, "models", "cad", "jordan.FCStd")
 STL_ROOT = os.path.join(ROOT, "models", "stl")
 

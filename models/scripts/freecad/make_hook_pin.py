@@ -12,7 +12,7 @@ bridge. It prints with the hook (flat on that face it would be a bump on the bed
 The horn (single arm, stock length) hangs down from the shaft, tilted ~2.5 deg toward the latch end so its edge
 rests on the pin. Fire = swing ~35 deg toward the middle (servo angle decreasing seen from the horn side may be
 either sign on your servo: test it). It pushes the tail toward the middle, the jaw slides out from under the
-roller; past ~3 deg the band load opens the hook by itself. Checked in the sim (simulation/scripts/build_model.py LATCH): the hook
+roller; past ~3 deg the band load opens the hook by itself. Checked in the sim (simulation/mujoco/scripts/build_model.py LATCH): the hook
 holds, trips in ~20 ms and re-catches when the winch pulls 3 mm past the catch. The SG90 needs ~0.05-0.09 N*m of
 its ~0.18.
 
@@ -65,7 +65,7 @@ def main():
     if App.GuiUp and App.ActiveDocument is not None and "JORDAN" not in os.environ:
         doc = App.ActiveDocument
     else:
-        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "models", "cad", "jordanv2.FCStd"))
+        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "..", "models", "cad", "jordanv2.FCStd"))
     LA = labelled(doc, "LauncherAssembly", "Assembly::AssemblyObject")[0]
     body = labelled(doc, "hook", "PartDesign::Body")[0]
     ref = doc.getObject("Sketch053")

@@ -1,7 +1,7 @@
 # Weight and size budget
 
-Numbers from `simulation/scripts/cad_check.py` on `models/cad/jordan.FCStd` (14 Nov, hexapod legs + N20). Re-run it after every CAD change or after
-weighing parts (`MASS` in `simulation/config/params.py`).
+Numbers from `simulation/mujoco/scripts/cad_check.py` on `models/cad/jordan.FCStd` (14 Nov, hexapod legs + N20). Re-run it after every CAD change or after
+weighing parts (`MASS` in `simulation/mujoco/config/params.py`).
 
 ## Weight: 998 g (estimate)
 

@@ -7,11 +7,11 @@ Repositorio del robot saltarín **yoshi** (*Your Obstacle Skipping Hexapod Indep
 | Carpeta | Contenido |
 |---|---|
 | [`robotica/`](robotica/) | Firmware ESP32 y utilidades micro-ROS. |
-| [`yoshi_ws/`](yoshi_ws/) | Workspace ROS 2: descripción, simulación Gazebo y bringup. |
+| [`simulation/yoshi_ws/`](simulation/yoshi_ws/) | Workspace ROS 2: descripción, simulación Gazebo y bringup. |
 | [`models/`](models/) | Fuentes CAD, STL, mallas 3D y archivos preparados para impresión. |
-| [`simulation/`](simulation/) | Simulación MuJoCo, con configuración, modelos y scripts propios. |
+| [`simulation/mujoco/`](simulation/mujoco/) | Simulación MuJoCo. |
 | [`electronics/`](electronics/) | Diseño electrónico, cableado y pruebas. |
-| [`scripts/`](scripts/) | Herramientas auxiliares, incluidos macros de FreeCAD. |
+| [`models/scripts/`](models/scripts/) | Herramientas auxiliares, incluidos macros de FreeCAD. |
 | [`config/`](config/) | Configuración compartida a nivel de repositorio. |
 | [`docs/`](docs/) | Análisis, documentación mecánica y documentación de diseño. |
 | [`resources/`](resources/) | Recursos compartidos que no pertenecen a un subsistema concreto. |

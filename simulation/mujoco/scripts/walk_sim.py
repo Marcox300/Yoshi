@@ -1,8 +1,8 @@
 """
 Walking study + full mission demo.
 
-    python scripts/walk_sim.py            # ../docs/analysis/simulation_results/walk_results.json
-    python scripts/walk_sim.py --video    # also renders ../docs/analysis/simulation_results/*.mp4
+    python scripts/walk_sim.py            # ../../docs/analysis/simulation_results/walk_results.json
+    python scripts/walk_sim.py --video    # also renders ../../docs/analysis/simulation_results/*.mp4
 
 Walking: LEGS="fourbar" (one four-bar leg per side + skids) or "hexapod" (three legs per side), one motor
 per side on the crank (LEG_MOTOR), tank steering.
@@ -20,7 +20,7 @@ import numpy as np
 from build_model import band_force, leg_motor, set_initial
 from sim_common import Sim, Video
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "analysis" / "simulation_results"
+OUT = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "simulation_results"
 VIDEO = "--video" in sys.argv
 
 

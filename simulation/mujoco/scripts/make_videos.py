@@ -1,4 +1,4 @@
-"""Renders the report videos into ../docs/analysis/simulation_results/:  jump_slowmo.mp4, walk.mp4  (mission.mp4 comes from walk_sim.py --video)."""
+"""Renders the report videos into ../../docs/analysis/simulation_results/:  jump_slowmo.mp4, walk.mp4  (mission.mp4 comes from walk_sim.py --video)."""
 import json
 import math
 from pathlib import Path
@@ -8,7 +8,7 @@ import mujoco
 from sim_common import Sim, Video, run_jump
 from walk_sim import Walker
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "analysis" / "simulation_results"
+OUT = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "simulation_results"
 _jr = OUT / "jump_results.json"      # from jump_sim.py; falls back to the chosen setup
 best = json.loads(_jr.read_text())["best"] if _jr.exists() else dict(L0=75, pin=3, gap_aim=180)
 

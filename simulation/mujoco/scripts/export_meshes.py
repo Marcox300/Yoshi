@@ -1,7 +1,7 @@
 """
-Re-export the CAD into simulation/models/ (run with FreeCAD, not the venv):
+Re-export the CAD into simulation/mujoco/models/ (run with FreeCAD, not the venv):
 
-    FreeCADCmd simulation/scripts/export_meshes.py    # reads models/cad/jordan.FCStd
+    FreeCADCmd simulation/mujoco/scripts/export_meshes.py    # reads models/cad/jordan.FCStd
     JORDAN=/path/to/other.FCStd FreeCADCmd export_meshes.py
 
 The CAD has a top `Assembly` holding `LauncherAssembly` and `BaseAssembly`.
@@ -27,7 +27,7 @@ import MeshPart
 import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 CAD = os.environ.get("JORDAN") or os.path.join(ROOT, "models", "cad", "jordan.FCStd")
 OUT = os.path.join(ROOT, "simulation", "models")
 os.makedirs(OUT, exist_ok=True)

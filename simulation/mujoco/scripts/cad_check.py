@@ -1,4 +1,4 @@
-"""Check the CAD robot: size vs the start box, mass / CoM, walking, jump robustness.  -> ../docs/analysis/simulation_results/cad_results.json
+"""Check the CAD robot: size vs the start box, mass / CoM, walking, jump robustness.  -> ../../docs/analysis/simulation_results/cad_results.json
 
     FreeCADCmd scripts/export_meshes.py && python scripts/cad_check.py        (~1 min, 8 cores)
 """
@@ -13,7 +13,7 @@ import build_model as B
 from jump_sim import one
 from walk_sim import straight
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "analysis" / "simulation_results"
+OUT = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "simulation_results"
 SETUP = dict(BAND_L0=75, PIN=3)
 GAPS = (150, 180, 210)
 

@@ -1,7 +1,7 @@
 """
 Jump study: which band setup and start gap get Saltarín onto the Lab III step, and how robust it is.
 
-    python scripts/jump_sim.py            # full study (~5 min on 8 cores) -> ../docs/analysis/simulation_results/jump_results.json + plots
+    python scripts/jump_sim.py            # full study (~5 min on 8 cores) -> ../../docs/analysis/simulation_results/jump_results.json + plots
     python scripts/jump_sim.py --quick    # smaller grid
 
 Outcome of one run (robot fires from standing, settles for ~2 s):
@@ -21,7 +21,7 @@ import numpy as np
 from build_model import band_energy, cfg
 from sim_common import run_jump
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "analysis" / "simulation_results"
+OUT = Path(__file__).resolve().parents[3] / "docs" / "analysis" / "simulation_results"
 QUICK = "--quick" in sys.argv
 FORCE = None
 if "--best" in sys.argv:

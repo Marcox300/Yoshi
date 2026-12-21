@@ -320,8 +320,8 @@ La conclusión definitiva depende de los ensayos físicos. El trabajo futuro inm
 3. [Análisis CAD](../analysis/CAD_CHECK.md) y [presupuesto del robot](../mechanical/BUDGET.md).
 4. [Documentación electrónica](../../electronics/README.md) y [pruebas electrónicas](../../electronics/prueba_electronica/README.md).
 5. [Firmware ESP32 y micro-ROS](../../robotica/yoshi_esp32_microros/yoshi_firmware/README.md).
-6. [Workspace ROS 2, simulación y gemelo digital](../../yoshi_ws/README.md).
-7. [Simulación MuJoCo](../../simulation/README.md).
+6. [Workspace ROS 2, simulación y gemelo digital](../../simulation/yoshi_ws/README.md).
+7. [Simulación MuJoCo](../../simulation/mujoco/README.md).
 
 ## Anexos por completar
 

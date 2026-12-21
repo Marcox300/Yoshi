@@ -13,7 +13,7 @@ import FreeCAD as App
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
 doc = App.ActiveDocument
 if doc is None:
-    doc = App.openDocument(os.path.join(HERE, "..", "..", "models", "cad", "jordanv2.FCStd"))
+    doc = App.openDocument(os.path.join(HERE, "..", "..", "..", "models", "cad", "jordanv2.FCStd"))
 if not App.GuiUp:
     raise RuntimeError("Run show_tips.py in the FreeCAD GUI; FreeCADCmd cannot save view visibility.")
 

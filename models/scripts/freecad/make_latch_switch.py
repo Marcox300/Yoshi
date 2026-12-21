@@ -446,7 +446,7 @@ def main():
     if App.GuiUp and App.ActiveDocument is not None and "JORDAN" not in os.environ:
         doc = App.ActiveDocument
     else:
-        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "models", "cad", "jordan.FCStd"))
+        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "..", "models", "cad", "jordan.FCStd"))
     fs = doc.getObject("fasteners")
     if fs is None:
         raise RuntimeError("no `fasteners` sheet: run build_hexapod_mounts.py first")

@@ -2,7 +2,7 @@
 
 Workspace de **ROS 2 Jazzy + Gazebo Harmonic** (`gz_ros2_control` + `ros_gz_bridge`) para el robot **yoshi** (hexápodo saltarín con ESP32 y micro-ROS).
 
-Permite lanzar **por un lado la simulación** en Gazebo + RViz2 (`simulation.launch.py`) y **en paralelo, en otra terminal**, lanzar bien **la prueba** (`demo_test.launch.py` / `yoshi_test_jump` / `yoshi_cli`) o bien **la ESP32 real** con [`yoshi_firmware`](../robotica/yoshi_esp32_microros/yoshi_firmware) (`micro_ros_agent`):
+Permite lanzar **por un lado la simulación** en Gazebo + RViz2 (`simulation.launch.py`) y **en paralelo, en otra terminal**, lanzar bien **la prueba** (`demo_test.launch.py` / `yoshi_test_jump` / `yoshi_cli`) o bien **la ESP32 real** con [`yoshi_firmware`](../../robotica/yoshi_esp32_microros/yoshi_firmware) (`micro_ros_agent`):
 1. **Con la prueba o CLI en paralelo (sin ESP32 conectada)**: Gazebo simula el contacto de las patas hexápodas, el salto balístico con las gomas de látex, la IMU y los 2 sensores ToF VL53L0X, publicando exactamente los mismos 7 topics `/yoshi/*` que la ESP32.
 2. **Con la ESP32 real en paralelo (`mode:=auto` por defecto, o `mode:=twin`)**: Detecta automáticamente los topics `/yoshi/*` publicados por la ESP32 a través del `micro_ros_agent`, silencia la telemetría simulada para no interferir y replica en tiempo real sus articulaciones, cinemática cerrada de 6 barras y salto en Gazebo y RViz2.
 
@@ -31,7 +31,7 @@ sudo apt install ros-jazzy-ros-gz ros-jazzy-gz-ros2-control ros-jazzy-ros2-contr
 
 Para compilar el workspace:
 ```bash
-cd /home/luis/Desktop/uni/curso_4/cuatri_1/mecatronica/yoshi/yoshi_ws
+cd simulation/yoshi_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3
 source install/setup.bash
@@ -39,7 +39,7 @@ source install/setup.bash
 
 > **Importante:** En **cada terminal nueva** que abras para lanzar comandos, carga siempre el entorno primero:
 > ```bash
-> cd yoshi/yoshi_ws
+> cd simulation/yoshi_ws
 > source /opt/ros/jazzy/setup.bash
 > source install/setup.bash
 > ```

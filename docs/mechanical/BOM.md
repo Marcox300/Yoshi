@@ -1,7 +1,7 @@
 # Bill of materials
 
 Everything the robot in `jordan.FCStd` needs. Masses are estimates (see `BUDGET.md`); weigh the real parts
-and update `simulation/config/params.py`. The leg hardware counts come from the parts list in the CAD's `hexMounts` sheet; hole and
+and update `simulation/mujoco/config/params.py`. The leg hardware counts come from the parts list in the CAD's `hexMounts` sheet; hole and
 screw sizes come from the `fasteners` sheet.
 
 Status: **have** = already owned, **buy** = to order, **check** = not sure we have it.
@@ -12,7 +12,7 @@ Material to use: PLA. **20 % gyroid / honeycomb, 3 walls** unless noted. Strengt
 and top/bottom skins, not the infill: where screws, pins or bearings go in, add walls (4–5) so the plastic
 around the hole is solid, rather than raising the infill. Thin parts (leg plates, legs, links, anillas, hook,
 clamps) print almost solid whatever the setting.
-Print files: `models/stl/<category>/<part>.stl` (mm, orient in the slicer). Run `FreeCADCmd scripts/freecad/export_stl.py` from the repository root to regenerate them
+Print files: `models/stl/<category>/<part>.stl` (mm, orient in the slicer). Run `FreeCADCmd models/scripts/freecad/export_stl.py` from the repository root to regenerate them
 from the saved CAD.
 
 | Part (body in the CAD) | Qty | Volume cm³ | Est. mass g (each) | Notes |

@@ -49,7 +49,7 @@ V = App.Vector
 P = App.Placement
 R = App.Rotation
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else os.getcwd()
-TEAM = os.environ.get("TEAM") or os.path.join(HERE, "..", "..", "models", "cad", "design_parts", "diametro4_3")
+TEAM = os.environ.get("TEAM") or os.path.join(HERE, "..", "..", "..", "models", "cad", "design_parts", "diametro4_3")
 SHEET = "hexMounts"
 E = lambda a: f"{SHEET}.{a}"
 FAST = "fasteners"
@@ -1086,7 +1086,7 @@ def main():
     if App.GuiUp and App.ActiveDocument is not None and "JORDAN" not in os.environ:
         doc = App.ActiveDocument
     else:
-        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "models", "cad", "jordan.FCStd"))
+        doc = App.openDocument(os.environ.get("JORDAN") or os.path.join(HERE, "..", "..", "..", "models", "cad", "jordan.FCStd"))
     kept = kept_values(doc)
     homes = remove_previous(doc)
     top = group(doc, "HexLegs", "HexLegs")

@@ -1,13 +1,13 @@
 # Saltarín simulation (MuJoCo)
 
-Physics model of the robot exactly as drawn in `../models/cad/jordan.FCStd`: launcher, wedge, plate, battery,
+Physics model of the robot exactly as drawn in `../../models/cad/jordan.FCStd`: launcher, wedge, plate, battery,
 electronics, skids, side plates, N20s and hexapod legs, on the Lab III step. Use it to check a CAD change
 (size, weight, balance, walking, jump) before printing.
 
 ## Setup
 
 ```bash
-cd simulation
+cd simulation/mujoco
 pip install -r config/requirements.txt # mujoco, numpy, imageio  (Python >= 3.10)
 ```
 
@@ -23,13 +23,13 @@ python scripts/play.py                 # 3D window: arrows walk/spin, F8 stop, F
 python scripts/play.py --gap 210 --loop 70 --pin 2     # other start gap / band setup;  --flat = no step
 python scripts/jump_sim.py             # band setup x start gap, robustness, sensitivities (~5 min)
 python scripts/walk_sim.py --video     # walking studies + full mission (walk, ToF, park, fire, rewind)
-python scripts/make_videos.py          # ../docs/analysis/simulation_results/jump_slowmo.mp4 and walk.mp4
+python scripts/make_videos.py          # ../../docs/analysis/simulation_results/jump_slowmo.mp4 and walk.mp4
 python scripts/render_still.py out.png # two still views
 python scripts/compare_legs.py         # four-bar vs hexapod legs, N20 vs TT motor (~1 min, 8 cores)
 python scripts/play.py --legs hexapod --motor tt       # any design / motor in the viewer
 ```
 
-How to read the `cad_check.py` output: [CAD_CHECK.md](../docs/analysis/CAD_CHECK.md).
+How to read the `cad_check.py` output: [CAD_CHECK.md](../../docs/analysis/CAD_CHECK.md).
 
 In `play.py` the overlay shows the state, ToF reading, stroke and band force. Double-click a body and
 Ctrl + right-drag to push it; the right panel has sliders for the actuators and every joint.
@@ -37,7 +37,7 @@ Ctrl + right-drag to push it; the right panel has sliders for the actuators and 
 ## After changing the CAD
 
 ```bash
-FreeCADCmd scripts/export_meshes.py  # reads ../models/cad/jordan.FCStd; writes models/ and layout JSON
+FreeCADCmd scripts/export_meshes.py  # reads ../../models/cad/jordan.FCStd; writes models/ and layout JSON
 python scripts/cad_check.py
 JORDAN=/other/copy.FCStd FreeCADCmd scripts/export_meshes.py  # export a different file
 ```
@@ -63,14 +63,14 @@ Revolute / Cylindrical joints.
 `LEGS` in `config/params.py` (or `build(LEGS=...)`) picks the legs; the rest of the robot stays as in `jordan.FCStd`:
 
 - `"hexapod"` (default, chosen 13 Nov): three legs per side with an N20 on each crank, as drawn in `jordan.FCStd`
-  (parts from `../models/cad/design_parts/diametro4_3` plus the mounts). `HEXA = None` takes the plate
+  (parts from `../../models/cad/design_parts/diametro4_3` plus the mounts). `HEXA = None` takes the plate
   position from the CAD; a dict (crank axle x, z, plate inner face |y|) overrides it for what-ifs.
   The CAD legs include the screws, nuts and anillas (one App::Part per rigid group); their steel mass comes from the
   export (`hardware_g`, ~31 g per side), so `HEXA_PINS` only applies to older CAD builds.
 - `"fourbar"`: the earlier one crank-rocker leg per side + skids (last CAD export kept, for comparison).
 
 `LEG_MOTOR` is `"n20"` or `"tt"` (`MOTORS` in `config/params.py`: no-load rpm, stall torque, mass). The N20 uses its CAD mesh; the TT is a
-70 × 18 × 22.5 box behind the shaft. `compare_legs.py` runs every combination → `../docs/analysis/simulation_results/legs_compare.json`.
+70 × 18 × 22.5 box behind the shaft. `compare_legs.py` runs every combination → `../../docs/analysis/simulation_results/legs_compare.json`.
 In `walk_sim.py` the parked cranks are held by an encoder P loop, so a motor that can't hold the leg gets back-driven.
 
 ### Results (13 Nov, `compare_legs.py`, hexapod as built in `jordan.FCStd`)
@@ -156,16 +156,16 @@ Any of them can also be passed to `build()`: `build(BAND_L0=70, PIN=2, EXTRA_MAS
 | `config/params.py` | Every number that does not come from the CAD. |
 | `scripts/build_model.py` | Builds the MuJoCo model from `models/` + `config/params.py`; mass, size and CoM reports. |
 | `scripts/sim_common.py` | Band force, latch, run loop, jump outcome metrics, video. |
-| `scripts/cad_check.py` | Quick check after a CAD change → `../docs/analysis/simulation_results/cad_results.json`. |
+| `scripts/cad_check.py` | Quick check after a CAD change → `../../docs/analysis/simulation_results/cad_results.json`. |
 | `scripts/jump_sim.py` | Full jump study: band setups × start gaps, robustness, sensitivities. |
 | `scripts/walk_sim.py` | Walking (speed, phase, motor mismatch, spin) and the full mission. |
-| `scripts/compare_legs.py` | Leg design × leg motor comparison → `../docs/analysis/simulation_results/legs_compare.json`. |
+| `scripts/compare_legs.py` | Leg design × leg motor comparison → `../../docs/analysis/simulation_results/legs_compare.json`. |
 | `scripts/hexapod.py` | Kinematics of the three-leg linkage. |
 | `scripts/play.py` | Interactive viewer with keyboard control. |
 | `scripts/make_videos.py`, `scripts/render_still.py` | Videos and still images. |
 | `scripts/export_meshes.py` | FreeCAD script: CAD → `models/`. |
 | `models/` | STL export + layout JSON. Re-export after CAD changes. |
-| `../docs/analysis/simulation_results/` | JSON results and generated videos. |
+| `../../docs/analysis/simulation_results/` | JSON results and generated videos. |
 
 ## How the model works
 
