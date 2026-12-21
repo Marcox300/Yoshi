@@ -1,6 +1,4 @@
-# Manual de mantenimiento — yoshi
-
-**Estado: BORRADOR.** Los intervalos y criterios de sustitución deben definirse tras las pruebas físicas.
+# Manual de mantenimiento — Yoshi
 
 ## 1. Seguridad antes de intervenir
 
@@ -20,24 +18,24 @@
 
 ## 3. Mantenimiento periódico
 
-Definir la periodicidad en horas de uso o ciclos, una vez se disponga de datos de desgaste.
+Los intervalos se expresan en sesiones de prueba o en número de saltos.
 
 | Elemento | Tarea | Intervalo | Criterio de sustitución |
 |---|---|---|---|
-| Patas, barras y uniones | Revisar holguras, grietas y deformación | Por definir | Por definir |
-| Tornillería | Comprobar apriete y fijación | Por definir | Tornillo dañado o unión que no mantiene el ajuste |
+| Patas, barras y uniones | Revisar holguras, grietas y deformación | Antes de cada sesión y cada 10 saltos | Grieta visible, holgura en los pivotes o pieza deformada |
+| Tornillería | Comprobar apriete y fijación | Antes de cada sesión | Tornillo dañado o unión que no mantiene el ajuste |
 | Bandas elásticas | Revisar cortes, pérdida de elasticidad y longitud | Antes de cada prueba de salto | Daño visible o pérdida de rendimiento |
 | Cordón y cabrestante | Revisar desgaste, bobinado y fijación | Antes de cada prueba de salto | Deshilachado, deslizamiento o bobinado irregular |
 | Servo y gancho | Revisar recorrido libre y enganche | Antes de cada prueba de salto | Atasco, holgura o liberación irregular |
-| Motores y reductoras | Revisar ruido, calentamiento y fijaciones | Por definir | Ruido o temperatura anómalos; movimiento irregular |
-| Encoders | Comprobar lectura y fijación del disco/sensor | Por definir | Lecturas intermitentes o desacopladas |
+| Motores y reductoras | Revisar ruido, calentamiento y fijaciones | Cada 5 sesiones | Ruido o temperatura anómalos; movimiento irregular |
+| Encoders | Comprobar lectura y fijación del disco/sensor | Antes de cada sesión | Lecturas intermitentes o desacopladas |
 | Sensores ToF e IMU | Limpiar y verificar lecturas | Antes de cada sesión | Lectura ausente o inestable tras revisar cableado |
 | Batería y conexiones | Revisar tensión, conectores y cables | Antes de cada sesión | Hinchamiento, daño, falso contacto o tensión fuera del rango especificado |
 
 ## 4. Limpieza y almacenamiento
 
 - Retirar polvo y suciedad con el robot apagado; evitar que entren residuos en reductoras, guías o sensores.
-- No aplicar lubricante a bandas, cordón, superficies de fricción o sensores sin especificación del fabricante.
+- Lubricar las barras guía del lanzador para que el carro deslice sin fricción. No aplicar lubricante a bandas, cordón, superficies de fricción o sensores.
 - Guardar el robot apagado, seco y con el lanzador descargado, salvo que exista un procedimiento de almacenamiento distinto validado.
 - Guardar la batería según las indicaciones de su fabricante.
 
@@ -46,24 +44,22 @@ Definir la periodicidad en horas de uso o ciclos, una vez se disponga de datos d
 | Síntoma | Revisiones iniciales |
 |---|---|
 | El robot no inicia | Alimentación, estado de la ESP32, inicialización de ToF/IMU y botón BOOT |
-| El robot se desvía o las patas no aparcan | Conexiones y sentido de encoders, fijación de patas y configuración de la IMU |
+| El robot se desvía o las patas no aparcan | Configuración y fijación de la IMU, conexión del encoder y fijación de patas |
 | Lecturas ToF ausentes | Ventanas, alimentación, SDA/SCL, XSHUT y bus I2C |
 | El cabrestante no carga | Batería, driver, cableado, cordón, bloqueo mecánico y duración configurada |
 | El gancho no libera o no reengancha | Servo, geometría del gancho, carro, tensión de bandas y recorrido mecánico |
 
 Si una revisión requiere manipular el lanzador, descargarlo antes de intervenir.
 
-Se aconseja mucho el uso del multimetro a la hora de encontrar fallos en las conexiones o mal funcionamiento.
-
 ## 6. Registro de mantenimiento
 
-| Fecha | Horas / ciclos | Elemento revisado | Trabajo realizado | Responsable | Observaciones |
-|---|---:|---|---|---|---|
-| | | | | | |
+Cada intervención se anota en el registro del equipo indicando la fecha, las sesiones o saltos acumulados, el elemento revisado, el trabajo realizado, el responsable y las observaciones.
 
 ## 7. Identificación y esquema de alimentación
 
-Consulta el [pinout y las conexiones](../../electronics/README.md)
+Dejo una imagen de guia para la conexión de los pines.
+
+![Breadboard Wiring Diagram](../../electronics/fritzing/montaje_fritzing.png)
 
 Detalles a destacar:
 
@@ -75,15 +71,41 @@ Detalles a destacar:
 
 ## 8. Mapa de pines esp32
 
-La tabla completa de pines del ESP32 está en el [README de electronics](../../electronics/README.md#esp32-pinout), para mantenerla en un único sitio.
+Pinout según `electronics/prueba_electronica/main/main.c` (firmware `principal`).
+
+| GPIO ESP32 | Destino | Conexión / nota |
+|---|---|---|
+| GPIO21 | TB6612FNG_1 `PWMA` | N20 izq (canal A); motor en `AO1/AO2` del driver |
+| GPIO26 | TB6612FNG_1 `AIN1` | N20 izq |
+| GPIO27 | TB6612FNG_1 `AIN2` | N20 izq |
+| GPIO18 | TB6612FNG_1 `PWMB` | N20 der (canal B); motor en `BO1/BO2` del driver |
+| GPIO19 | TB6612FNG_1 `BIN1` | N20 der |
+| GPIO23 | TB6612FNG_1 `BIN2` | N20 der |
+| GPIO34 | ITR9608 izq (colector, pin 3) | Entrada; pull-up externo 10 kΩ a 3V3 |
+| GPIO36 (VP) | ITR9608 der (colector, pin 3) | Entrada; pull-up externo 10 kΩ a 3V3 |
+| GPIO4 | TB6612FNG_2 `PWMA` | Winch JGA25-370 (canal A); motor en `AO1/AO2` del driver |
+| GPIO5 | TB6612FNG_2 `AIN1` | Winch |
+| GPIO2 | TB6612FNG_2 `AIN2` | Winch |
+| GPIO13 | Servo SG90 señal (naranja) | VCC servo a 5V (OUT+ LM2596), GND común |
+| GPIO32 | I2C `SDA` | Bus compartido: VL53L0X izq/der + GY-85 |
+| GPIO22 | I2C `SCL` | Bus compartido: VL53L0X izq/der + GY-85 |
+| GPIO16 (RX2) | VL53L0X izq `XSHUT` (`SHUT/SHDN`) | Dirección reasignada a `0x30` |
+| GPIO17 (TX2) | VL53L0X der `XSHUT` (`SHUT/SHDN`) | Dirección reasignada a `0x31` |
+| GPIO33 | LED marcha | GPIO → 330 Ω → ánodo LED, cátodo a GND. Apagado: parado; fijo: avanzando recto; parpadeo (250 ms): girando |
+| GPIO14 | LED encendido | GPIO → 330 Ω → ánodo LED, cátodo a GND. Fijo mientras el firmware está en marcha |
+| GPIO12 | LED estado micro-ROS | GPIO → 330 Ω → ánodo LED, cátodo a GND. Parpadeo (1 s): buscando el agente; fijo: conectado. En el firmware de misión (`yoshi_firmware`) es el LED de estado |
+| GPIO15 | — | Sin uso en este firmware |
+| GPIO35 | — | Sin uso en este firmware |
+| VN (GPIO39) | — | Sin uso en este firmware |
+| EN | — | Enable/reset ESP32; no es señal GPIO del firmware |
 
 ### Alimentación y tierras
 
-- **GND común (todo unido):** GND ESP32 + GND protoboard + (−) batería + OUT− Mini 360.
+- **GND común (todo unido):** GND ESP32 + GND protoboard + (−) batería + OUT− LM2596.
 - **TB6612FNG_1 / TB6612FNG_2:** `VM` = +VBAT 6V (tras switch/fusible), `VCC` = 3V3, `STBY` = 3V3, `GND` = GND común.
 - **Motores DC:** conectados a las salidas del driver (`AO1/AO2`, `BO1/BO2`), **no** a GPIO directo.
 - **ITR9608 (cada uno):** pin 1 (ánodo LED) → 3V3 por 330 Ω; pin 2 (cátodo) → GND; pin 4 (emisor) → GND; pin 3 (colector) → GPIO34/36 + pull-up 10 kΩ a 3V3.
-- **Servo SG90:** rojo = 5V (OUT+ Mini 360), marrón/negro = GND común, naranja = GPIO13.
+- **Servo SG90:** rojo = 5V (OUT+ LM2596), marrón/negro = GND común, naranja = GPIO13.
 - **I2C sensores:** `SDA`=GPIO32, `SCL`=GPIO22, GND común, VCC según módulo (típ. 3V3).
 
 > Nota: la sección 10 indica componentes no conectados en la construcción actual (winch JGA25-370/driver, final de carrera, encoder izquierdo). El mapa refleja el pinout del firmware.
@@ -101,18 +123,10 @@ Al no disponer de muchos mas colores, la distinción no es perfecta, pero es muy
 
 ## 10. Estado de componentes
 
-Debido a la imposibilidad de utilizar el JGA27-370, para tensar la goma del saltador, decidimos no usarlos, por lo que nuestra construcción no dispone de la utilización de:
-- JGA27-370
-- Driver correspondiente a JGA27-370
+Debido a la imposibilidad de utilizar el JGA25-370, para tensar la goma del saltador, decidimos no usarlos, por lo que nuestra construcción no dispone de la utilización de:
+- JGA25-370
+- Driver correspondiente a JGA25-370
 - Final de carrera
 - Encoder izquierdo
 
 El encoder se debe al mal estado de los encoders de los que disponíamos, tras soldar 5 encoders, solo conseguimos hacer funcionar 1 y tomamos la decisión de realizar el control con solo uno.
-
-## 11. Datos por completar
-
-- Intervalos de mantenimiento basados en ciclos de uso.
-- Pares de apriete, herramientas y lubricantes aprobados.
-- Valores eléctricos nominales y límites de temperatura de los motores.
-- Procedimiento de descarga y almacenamiento seguro del lanzador.
-- Referencias y repuestos recomendados.
