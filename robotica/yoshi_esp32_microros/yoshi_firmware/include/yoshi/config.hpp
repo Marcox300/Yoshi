@@ -79,6 +79,29 @@ constexpr uint32_t SERVO_MIN_US = 500, SERVO_MAX_US = 2400;
 constexpr uint32_t TOF_BUDGET_US = 33000;          // ~33 ms por medida (dos sensores ~ 15 Hz)
 constexpr float TOF_SEPARATION_MM = 80.0f;         // entre los dos sensores
 constexpr float TOF_FRONT_OFFSET_MM = 5.4f;        // sensor adelantado respecto al frente del chasis (CAD)
+// Calibracion por sensor: lectura cruda -> distancia real (mm), por tramos lineales (fuera de la tabla se
+// extrapola con el primer/ultimo tramo). Medido en banco frente a una pared, 2026-12-21. El derecho se
+// comprime con la distancia (inclinado o tapado en parte?): revisalo y vuelve a medir si lo mueves.
+// Solo afecta a la mision; range/* publica la lectura cruda.
+constexpr float TOF_L_RAW[] = {90, 145, 220, 270, 310};
+constexpr float TOF_R_RAW[] = {80, 125, 177, 200, 220};
+constexpr float TOF_REAL[] = {80, 130, 200, 250, 300};
+constexpr int TOF_CAL_N = sizeof(TOF_REAL) / sizeof(TOF_REAL[0]);
+static_assert(sizeof(TOF_L_RAW) == sizeof(TOF_REAL) && sizeof(TOF_R_RAW) == sizeof(TOF_REAL), "tablas ToF");
+constexpr bool increasing(const float* v, int n)
+{
+    for (int i = 1; i < n; i++) if (v[i] <= v[i - 1]) return false;
+    return true;
+}
+static_assert(increasing(TOF_L_RAW, TOF_CAL_N) && increasing(TOF_R_RAW, TOF_CAL_N) && increasing(TOF_REAL, TOF_CAL_N),
+              "config.hpp: las tablas de calibracion ToF deben ser crecientes");
+// Interpola y en x (tablas crecientes de n >= 2 puntos), extrapolando con los tramos de los extremos.
+constexpr float interpTable(float v, const float* x, const float* y, int n)
+{
+    int i = 1;
+    while (i < n - 1 && v > x[i]) i++;
+    return y[i - 1] + (v - x[i - 1]) * (y[i] - y[i - 1]) / (x[i] - x[i - 1]);
+}
 constexpr float TOF_MAX_MM = 1200.0f;              // sin lectura = "libre"
 constexpr float TOF_FILTER = 0.5f;                 // EMA (1 = sin filtro)
 
@@ -109,6 +132,12 @@ constexpr float RISER_DIFF_MM = 60.0f;             // y se parecen (superficie p
 constexpr float FIRE_GAP_MIN_MM = 180.0f, FIRE_GAP_MAX_MM = 210.0f;   // ventana de salto del sim
 constexpr float ALIGN_ANGLE_TOL_RAD = 0.05f;       // ~3 grados
 constexpr int   ALIGN_STABLE_CYCLES = 8;           // a 20 Hz
+// ALIGN: el rumbo de la pared (yaw - angulo ToF) es fijo, asi que se promedia y el giro se cierra con el giroscopio.
+constexpr float ALIGN_EST_GAIN = 0.2f;             // EMA del rumbo de la pared (por ciclo de 20 Hz)
+constexpr float ALIGN_EST_MAX_RATE_DPS = 20.0f;    // solo se actualiza girando despacio (el ToF va ~70 ms tarde)
+constexpr float ALIGN_GAP_TARGET_MM = 0.5f * (FIRE_GAP_MIN_MM + FIRE_GAP_MAX_MM);
+constexpr float ALIGN_SPLIT_MM = 150.0f;           // un ToF ve mucho mas lejos que el otro: obstaculo estrecho
+constexpr int   ALIGN_SPLIT_CYCLES = 20;           // 1 s seguido -> SIDESTEP
 constexpr float AVOID_MIN_TURN_S = 0.5f, AVOID_TURN_TIMEOUT_S = 6.0f, AVOID_FWD_S = 1.5f;
 constexpr float APPROACH_TIMEOUT_S = 90.0f, ALIGN_TIMEOUT_S = 25.0f, PARK_TIMEOUT_S = 10.0f;
 constexpr float ARM_TIMEOUT_S = 25.0f, REWIND_TIMEOUT_S = 25.0f;

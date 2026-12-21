@@ -17,6 +17,8 @@ extern "C" {
 namespace yoshi {
 
 static const char* TAG = "ros";
+// Al cerrar no importa el resultado; IDF 6 compila con -Werror=unused-result y (void) no basta con GCC.
+static inline void ignore(rcl_ret_t) {}
 static constexpr float G = 9.80665f, DEG2RAD = 0.01745329252f;
 
 RosBridge::RosBridge(RobotState& s) : st_(s)
@@ -83,7 +85,7 @@ bool RosBridge::connect()
     rmw_init_options_t* rmw = rcl_init_options_get_rmw_init_options(&opt_);
     rmw_uros_options_set_udp_address(CONFIG_MICRO_ROS_AGENT_IP, CONFIG_MICRO_ROS_AGENT_PORT, rmw);
     if (rmw_uros_ping_agent_options(500, 1, rmw) != RMW_RET_OK) {   // sin agente: reintentar luego
-        rcl_init_options_fini(&opt_);
+        ignore(rcl_init_options_fini(&opt_));
         return false;
     }
 
@@ -111,12 +113,12 @@ bool RosBridge::connect()
 void RosBridge::disconnect()
 {
     for (auto& p : pubs_) {
-        if (rcl_publisher_is_valid(&p)) rcl_publisher_fini(&p, &node_);
+        if (rcl_publisher_is_valid(&p)) ignore(rcl_publisher_fini(&p, &node_));
         p = rcl_get_zero_initialized_publisher();
     }
-    if (rcl_node_is_valid(&node_)) rcl_node_fini(&node_);
-    if (support_up_) { rclc_support_fini(&support_); support_up_ = false; }
-    rcl_init_options_fini(&opt_);
+    if (rcl_node_is_valid(&node_)) ignore(rcl_node_fini(&node_));
+    if (support_up_) { ignore(rclc_support_fini(&support_)); support_up_ = false; }
+    ignore(rcl_init_options_fini(&opt_));
 }
 
 bool RosBridge::pub(Pub p, const void* msg)

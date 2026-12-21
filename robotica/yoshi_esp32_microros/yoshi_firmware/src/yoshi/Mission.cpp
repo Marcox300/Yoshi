@@ -70,16 +70,73 @@ void Mission::updateScan(bool entry, const ObstacleInfo& ob)
     if (phase_ < 2) scanM_[phase_] = 0.5f * (ob.distLeft + ob.distRight);
     if (++phase_ < 3) return;
 
-    if (scanOk_) {
-        go(MissionState::PARK);
-    } else if (++sidesteps_ > cfg::MAX_SIDESTEPS) {
+    if (scanOk_) go(MissionState::PARK);
+    else startSidestep(scanYaw_, scanM_[0] >= scanM_[1] ? 1 : -1);   // hacia el lado mas libre (+1 = izquierda)
+}
+
+void Mission::startSidestep(float heading, int dir)
+{
+    if (++sidesteps_ > cfg::MAX_SIDESTEPS) {
         ESP_LOGE(TAG, "demasiados obstaculos");
         go(MissionState::ERROR);
-    } else {
-        sideHeading_ = scanYaw_;
-        sideDir_ = scanM_[0] >= scanM_[1] ? 1 : -1;      // hacia el lado mas libre (+1 = izquierda)
-        go(MissionState::SIDESTEP);
+        return;
     }
+    sideHeading_ = heading;
+    sideDir_ = dir;
+    go(MissionState::SIDESTEP);
+}
+
+// Cuadrarse con el riser y ponerse a la distancia de salto, a la vez.
+// La normal de la pared en el marco de la IMU (yaw - angulo ToF) no cambia al girar: se promedia solo
+// cuando el robot gira despacio (el ToF llega ~70 ms tarde) y el giro se cierra con el yaw del giroscopio.
+void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
+{
+    if (entry) { drive_.holdPhase(true); stable_ = lost_ = split_ = 0; wallYawOk_ = false; }
+    if (t_ > cfg::ALIGN_TIMEOUT_S) { go(MissionState::ERROR); return; }
+
+    if (ob.minDist >= cfg::RISER_DETECT_MM) {                // ha perdido el riser
+        if (++lost_ >= 20) go(MissionState::APPROACH);
+        return;
+    }
+    lost_ = 0;
+    // Un ToF ve la superficie y el otro mucho mas lejos: es un obstaculo estrecho, no la escalera.
+    float split = ob.distLeft - ob.distRight;
+    if (std::fabs(split) > cfg::ALIGN_SPLIT_MM) {
+        drive_.stop();
+        if (++split_ >= cfg::ALIGN_SPLIT_CYCLES) {
+            ESP_LOGI(TAG, "ALIGN: obstaculo estrecho (L/R %.0f/%.0f mm)", ob.distLeft, ob.distRight);
+            startSidestep(headingRef_, split > 0 ? 1 : -1);   // por el lado que se ve libre
+        }
+        return;
+    }
+    split_ = 0;
+
+    float yaw = att_.yaw();
+    if (std::fabs(att_.last().gz) < cfg::ALIGN_EST_MAX_RATE_DPS) {
+        float meas = yaw - ob.angle;                         // + izq lejos -> la normal queda a la derecha
+        wallYaw_ = wallYawOk_ ? wallYaw_ + cfg::ALIGN_EST_GAIN * wrapPi(meas - wallYaw_) : meas;
+        wallYawOk_ = true;
+    }
+    if (!wallYawOk_) { drive_.stop(); return; }
+
+    float eYaw = wrapPi(wallYaw_ - yaw);
+    float eGap = ob.gapMm - cfg::ALIGN_GAP_TARGET_MM;
+    bool yawOk = std::fabs(eYaw) < cfg::ALIGN_ANGLE_TOL_RAD;
+    bool gapOk = ob.gapMm >= cfg::FIRE_GAP_MIN_MM && ob.gapMm <= cfg::FIRE_GAP_MAX_MM;
+    if (yawOk && gapOk) {
+        drive_.stop();
+        if (++stable_ >= cfg::ALIGN_STABLE_CYCLES) go(cfg::VERIFY_STAIRS ? MissionState::SCAN : MissionState::PARK);
+        return;
+    }
+    stable_ = 0;
+    float w = 0, v = 0;
+    if (!yawOk) {
+        w = std::clamp(cfg::YAW_TURN_KP * std::fabs(eYaw), cfg::YAW_TURN_MIN, cfg::YAW_TURN_MAX);
+        if (eYaw < 0) w = -w;
+    }
+    if (!gapOk && std::fabs(eYaw) < 3.0f * cfg::ALIGN_ANGLE_TOL_RAD)   // avanza/retrocede solo casi de frente
+        v = eGap > 0 ? cfg::SLOW : -cfg::SLOW;
+    drive_.drive(v, w);
 }
 
 // Gira 90 grados, avanza SIDESTEP_DIST_M y recupera el rumbo original.
@@ -135,7 +192,8 @@ void Mission::update(float dt)
     t_ += dt;
     JumpState js = jump_.state();
 
-    if (st_ != MissionState::ERROR && js == JumpState::FAULT) {
+    // En la entrada a INIT (reinicio desde ERROR) el lanzador puede seguir en FAULT: INIT lo recarga.
+    if (st_ != MissionState::ERROR && !(st_ == MissionState::INIT && e) && js == JumpState::FAULT) {
         ESP_LOGE(TAG, "fallo del lanzador");
         go(MissionState::ERROR);
         state_.modify([&](RobotData& d) { d.mission = st_; });
@@ -193,27 +251,7 @@ void Mission::update(float dt)
             break;
 
         case MissionState::ALIGN:
-            if (e) { drive_.holdPhase(true); stable_ = 0; lost_ = 0; }
-            if (ob.minDist >= cfg::RISER_DETECT_MM) {                // ha perdido el riser
-                if (++lost_ >= 20) { go(MissionState::APPROACH); break; }
-            } else {
-                lost_ = 0;
-            }
-            if (std::fabs(ob.angle) > cfg::ALIGN_ANGLE_TOL_RAD) {    // cuadrarse: gira hacia el lado cercano
-                float w = std::clamp(3.0f * std::fabs(ob.angle), 0.3f, 0.5f);
-                drive_.drive(0, ob.angle > 0 ? -w : w);              // + izq lejos -> girar a la derecha (w<0)
-                stable_ = 0;
-            } else if (ob.gapMm > cfg::FIRE_GAP_MAX_MM) {
-                drive_.drive(cfg::SLOW, 0);
-                stable_ = 0;
-            } else if (ob.gapMm < cfg::FIRE_GAP_MIN_MM) {
-                drive_.drive(-cfg::SLOW, 0);
-                stable_ = 0;
-            } else {
-                drive_.stop();
-                if (++stable_ >= cfg::ALIGN_STABLE_CYCLES) go(cfg::VERIFY_STAIRS ? MissionState::SCAN : MissionState::PARK);
-            }
-            if (t_ > cfg::ALIGN_TIMEOUT_S) go(MissionState::ERROR);
+            updateAlign(e, ob);
             break;
 
         case MissionState::SCAN:

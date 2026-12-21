@@ -1,6 +1,6 @@
 # yoshi_firmware
 
-ESP-IDF 5.5 + micro-ROS (Jazzy). Misión autónoma (acercarse, esquivar, cuadrarse al riser, aparcar patas,
+ESP-IDF 5.5 o 6.1 + micro-ROS (Jazzy). Misión autónoma (acercarse, esquivar, cuadrarse al riser, aparcar patas,
 saltar, recargar) y telemetría para el gemelo digital. **Solo publica topics.**
 
 ## Antes de compilar
@@ -54,6 +54,11 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
 - El mecanismo arranca en estado cargado (`READY`) y el final de carrera queda sin asignar. Tras un salto, el winch vuelve a cargar durante `WINCH_LOAD_FIXED_MS` (`WINCH_USE_SWITCH=false`) y luego afloja `WINCH_SLACK_MS`. Ajusta esos tiempos en banco. No hay encoder en el winch.
 - Para tu propio control desde main: `robot.autoMission = false`.
 
+- Calibracion de los ToF: `TOF_L_RAW` / `TOF_R_RAW` -> `TOF_REAL` en `config.hpp` (lectura cruda frente a una pared
+  a distancias conocidas; se interpola por tramos). 10 mm de diferencia sin corregir dejan el robot ~7 grados torcido.
+  Si mueves un sensor, vuelve a medir. Prueba la logica antes de flashear con [`firmware_sim`](../firmware_sim).
+- ALIGN se cuadra con el giroscopio: promedia el rumbo de la pared (yaw - angulo de los ToF) y gira hasta él mientras
+  ajusta la distancia. Si un ToF ve >150 mm mas lejos que el otro durante 1 s, es un obstaculo estrecho -> SIDESTEP.
 - Antes de aparcar y saltar comprueba que lo que tiene delante es la escalera (SCAN): mide girando +25, -25 y 0 grados.
   Si no encaja con un muro plano, lo rodea (SIDESTEP: gira 90 grados, avanza 22 cm, vuelve al rumbo) y se acerca otra
   vez; a la cuarta, ERROR. Los 22 cm salen de los encoders: calibra antes su escala. `VERIFY_STAIRS=false` lo desactiva.

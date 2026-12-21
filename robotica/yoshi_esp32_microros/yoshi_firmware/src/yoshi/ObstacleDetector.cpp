@@ -8,8 +8,13 @@ namespace yoshi {
 
 ObstacleInfo ObstacleDetector::evaluate(uint16_t l, uint16_t r)
 {
-    float rl = (l == TOF_INVALID) ? cfg::TOF_MAX_MM : std::min<float>(l, cfg::TOF_MAX_MM);
-    float rr = (r == TOF_INVALID) ? cfg::TOF_MAX_MM : std::min<float>(r, cfg::TOF_MAX_MM);
+    auto cal = [](uint16_t raw, const float* table) {
+        if (raw == TOF_INVALID) return cfg::TOF_MAX_MM;
+        float mm = cfg::interpTable(raw, table, cfg::TOF_REAL, cfg::TOF_CAL_N);
+        return std::clamp(mm, 0.0f, cfg::TOF_MAX_MM);
+    };
+    float rl = cal(l, cfg::TOF_L_RAW);
+    float rr = cal(r, cfg::TOF_R_RAW);
     if (!init_) { fl_ = rl; fr_ = rr; init_ = true; }
     fl_ += cfg::TOF_FILTER * (rl - fl_);
     fr_ += cfg::TOF_FILTER * (rr - fr_);

@@ -24,6 +24,8 @@ private:
     void go(MissionState s);
     bool turnToYaw(float target);                            // giro en sitio; true = en rumbo
     bool scanMatches(float a, const ObstacleInfo& ob) const;  // coherente con un muro plano, girado 'a' rad
+    void updateAlign(bool entry, const ObstacleInfo& ob);
+    void startSidestep(float heading, int dir);               // rodear (o ERROR si ya van MAX_SIDESTEPS)
     void updateScan(bool entry, const ObstacleInfo& ob);
     void updateSidestep(bool entry, float dt, const ObstacleInfo& ob, const Pose2D& pose);
     DriveTrain& drive_;
@@ -39,6 +41,10 @@ private:
     float scanYaw_ = 0, scanM0_ = 0, scanM_[2] = {0, 0}, sideHeading_ = 0, sideX0_ = 0, sideY0_ = 0;
     int settle_ = 0, sidesteps_ = 0, sideDir_ = 1;
     bool scanOk_ = true;
+    // ALIGN: rumbo estimado de la normal de la pared (yaw IMU - angulo ToF), promediado
+    float wallYaw_ = 0;
+    bool wallYawOk_ = false;
+    int split_ = 0;
 };
 
 }  // namespace yoshi

@@ -54,6 +54,13 @@ void JumpMechanism::notifyLanded()
 
 void JumpMechanism::abort()
 {
+    // READY: nada se mueve y el carro sigue enganchado; pasar a FAULT obligaria a recargar a ciegas
+    // (sin final de carrera el winch tensaria WINCH_LOAD_FIXED_MS contra un mecanismo ya cargado).
+    if (st_ == JumpState::READY) {
+        winch_.coast();
+        servo_.setAngle(cfg::SERVO_REST_DEG);
+        return;
+    }
     go(JumpState::FAULT);
 }
 
