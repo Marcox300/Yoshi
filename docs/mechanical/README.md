@@ -23,6 +23,8 @@ Mission: walk → the ToF finds the riser → stop ~180–210 mm from it → par
 | `BOM.md` | What to print, buy and already have. |
 | `CARRIAGE_ASSEMBLY.md` | Bench note: fitting the latex bands and the winch cord, with tests. |
 | `BUDGET.md` | Weight and size: per-group masses, outline vs the 25 cm box, limits to respect. |
+| [`planos/planos_yoshi.pdf`](planos/planos_yoshi.pdf) | Drawings (planos): general, sub-assemblies and leg mechanism on A3, one A4 per printed part. |
+| [`../../models/scripts/freecad/make_drawings.py`](../../models/scripts/freecad/make_drawings.py) | FreeCAD macro: TechDraw drawings of `models/cad/jordanv2.FCStd` (general, sub-assemblies and leg mechanism on A3, one A4 per printed part with hole sizes and positions; sections and details for the sheets in `EXTRA`) as pages under `Planos`, PDF in `planos/planos_yoshi.pdf`. |
 | [`../../simulation/`](../../simulation/) | MuJoCo simulation built from the CAD: jump, walking, the full mission, size and mass checks. |
 | [`../../models/stl/`](../../models/stl/) | Print-ready STL files, organized by robot, gripper, components and assemblies. |
 | [`../../models/cad/archive/modelo1.FCStd`](../../models/cad/archive/modelo1.FCStd) | First concept model (15 Oct), not used. |

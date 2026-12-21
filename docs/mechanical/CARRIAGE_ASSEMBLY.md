@@ -16,6 +16,7 @@ Everything needed at the bench to fit the latex bands and the winch cord. Reason
 
 | | |
 |---|---|
+| Steel rods | 2 × 148–150 mm. The carriage must travel **81 mm** from fully down to the hook |
 | Latex tube | 6 mm inside / 9 mm outside |
 | Loops | 2, one per side (4 strands in total) |
 | **Cut length, per loop** | **19 cm**, ends joined over a plug (section 2) |
@@ -134,6 +135,7 @@ let the cord out slowly until the carriage is down.
 | Carriage tilts or sticks | Loops of different length, or base screws in different holes |
 | Carriage does not latch | Servo not at rest, hook pivot too tight, or the switch clicks too early |
 | Weak jump | Cord not let out enough, joint slipping, or old / over-stretched latex |
+| Bands barely stretch when latched | Carriage travel short of 81 mm: rods shorter than 148 mm (100 mm rods give ~33 mm) |
 | Winch stalls | Loops too short: do the scale test |
 
 ## 8. Measured values (fill in)

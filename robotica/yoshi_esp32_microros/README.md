@@ -1,5 +1,9 @@
 # ESP32 con micro-ROS y ROS 2 Jazzy
 
+> Esta carpeta no es un workspace de ROS 2 (lleva `COLCON_IGNORE`): el firmware se compila con `idf.py`
+> (ver `yoshi_firmware/README.md`) y la simulacion en PC con `make` (`firmware_sim/`). La simulacion de
+> Gazebo es `simulation/yoshi_ws`, que es donde va `colcon build`.
+
 Este proyecto permite conectar una placa ESP32 con ROS 2 Jazzy mediante micro-ROS sobre Wi-Fi y UDP.
 
 Se utiliza el ejemplo `int32_sub_pub` del componente oficial `micro_ros_espidf_component` de Espressif.

@@ -73,7 +73,7 @@ Prices are rough (AliExpress low end, Amazon.es high end, Nov 2026), per line, i
 
 | Item | Qty | Status | ≈ € | Notes |
 |---|---|---|---|---|
-| Ø8 steel rod (silver steel / linear shaft) | 2 × 148 mm (one 300 mm) | check | 5–8 | Fixed in base and bridge with grub screws |
+| Ø8 steel rod (silver steel / linear shaft) | 2 × 148 mm (150 mm is fine; one 300 mm) | check | 5–8 | Fixed in base and bridge with grub screws. **Length sets the stroke:** 100 mm rods leave ~33 mm instead of 81 mm and the bands store ~0.6 J instead of ~4 J |
 | LM8SUU linear bearing, short (Ø15 × 17) | 2 | check | 3–6 | In the carriage (a standard LM8UU is 24 long and does not fit) |
 | 625ZZ bearing (5 × 16 × 5) | 1 | check | 1–2 | Top pulley |
 | 623ZZ bearing (3 × 10 × 4) | 1 | check | 1–2 | Latch roller on the carriage |
