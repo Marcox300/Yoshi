@@ -21,16 +21,14 @@ Consulta el [pinout y las conexiones](../../electronics/README.md) y la [descrip
 
 ## 4. Requisitos antes del uso
 
-> **⚠️ ADVERTENCIA IMPORTANTE DE SEGURIDAD:** Para realizar la prueba, carga el mecanismo colocando la catapulta y sus dos barras justo antes del uso y con sumo cuidado. El firmware parte del supuesto de que el mecanismo está cargado. Mantén a las personas alejadas del robot y de la trayectoria de lanzamiento durante la carga y el uso. No manipules el mecanismo mientras haya tensión almacenada.
+> **Seguridad del lanzador:** Mantén la catapulta descargada mientras el robot no se esté utilizando. No la cargues manualmente antes de la prueba. Al iniciar la ESP32, el firmware realiza la secuencia de carga; durante la misión, al llegar al estado de disparo, libera el mecanismo. Mantén a las personas alejadas del robot y de la trayectoria de lanzamiento. No manipules las bandas, el carro, el cordón ni el gancho mientras haya tensión almacenada.
 
 - Colocar el robot en una superficie estable y despejada, con espacio suficiente delante y alrededor.
 - Revisar que patas, barras, ruedas de encoder, cabrestante, cordón, bandas elásticas y gancho estén montados y sin daños visibles.
 - Confirmar que la batería y las conexiones de alimentación estén aseguradas.
 - Mantener el interruptor principal apagado al conectar la ESP32 por USB.
 - Comprobar que los sensores estén despejados y que el robot tenga una escalera o superficie de prueba adecuada delante.
-- El firmware actual considera que el mecanismo de salto arranca cargado. El final de carrera está sin asignar; comprobar físicamente el estado del mecanismo antes de iniciar.
-
-En este manual, **cargar la catapulta** significa colocar la catapulta y sus dos barras. Hazlo únicamente justo antes del uso y con sumo cuidado.
+- El final de carrera no está asignado en el firmware; la carga y la posición del carro se controlan por tiempo. Comprueba el estado mecánico del lanzador antes de iniciar.
 
 ## 5. Encendido e inicio de la misión
 
@@ -49,7 +47,7 @@ El comportamiento exacto puede depender de la versión cargada en la ESP32. Cons
 - Al terminar, desconecta la alimentación antes de manipular motores, electrónica o el lanzador.
 - Descarga de forma controlada la tensión almacenada en las bandas antes de guardar o desmontar el mecanismo.
 
-## 7. Estados, indicadores y topics de ROS 2
+## 7. Estados, indicador y topics de ROS 2
 
 El firmware publica el estado de la misión en `/yoshi/mission/state` y el estado del mecanismo de salto en `/yoshi/jump/state`. Ambos son mensajes `std_msgs/msg/Int8`, publicados aproximadamente a 2 Hz. Los valores corresponden a los estados enumerados abajo; `INIT` indica inicialización, `IDLE` que está listo, `DONE` que acabó la misión y `ERROR` que se detuvo por un fallo o una parada. Ante `ERROR`, consulta los logs y la causa antes de volver a iniciar.
 
@@ -62,19 +60,15 @@ El firmware publica el estado de la misión en `/yoshi/mission/state` y el estad
 | `/yoshi/imu/data` | `sensor_msgs/msg/Imu` | Orientación, aceleración y velocidad angular de la IMU. |
 | `/yoshi/range/left`, `/yoshi/range/right` | `sensor_msgs/msg/Range` | Distancias medidas por los sensores ToF izquierdo y derecho. |
 
-El código acordado para los LED azul y rojo es:
+El firmware `yoshi_firmware` controla el LED de estado conectado a GPIO12. Su comportamiento actual es:
 
-| Estado | Azul | Rojo |
-|---|---|---|
-| `INIT`, `SCAN` | Un pulso lento | Apagado |
-| `IDLE` | Fijo | Apagado |
-| `APPROACH`, `AVOID`, `ALIGN`, `SIDESTEP` | Parpadeo lento | Apagado |
-| `PARK`, `ARM`, `REWIND` | Dos destellos, con pausa | Apagado |
-| `FIRE`, `FLIGHT`, `LAND_CHECK` | Fijo | Parpadeo rápido |
-| `DONE` | Dos destellos y pausa | Apagado |
-| `ERROR` | Apagado | Tres destellos rápidos y pausa |
+| Estado de misión | LED de GPIO12 |
+|---|---|
+| Todos los estados salvo `DONE` y `ERROR` | Parpadeo lento |
+| `DONE` | Fijo |
+| `ERROR` | Parpadeo rápido |
 
-Los LED dan una indicación resumida. Para conocer el estado exacto, consulta los topics de misión y salto y los logs del firmware. El patrón deberá estar implementado en el firmware para que los indicadores físicos lo reflejen.
+Es un indicador resumido: para conocer el estado exacto, consulta los topics de misión y salto y los logs del firmware. Los LED adicionales descritos en el esquema de mantenimiento no reciben estos patrones de estado desde `yoshi_firmware`.
 
 ## 8. Gemelo digital
 
@@ -124,13 +118,13 @@ Para estas pruebas, inmoviliza o eleva el chasis y mantén descargado el mecanis
 ## 10. Limitaciones conocidas
 
 - La carga posterior al salto se estima por tiempo; el final de carrera no está conectado en la configuración actual.
+- La carga y la descarga del cordón dependen de tiempos configurados, no de una medida de posición del cabrestante. La nota de montaje mecánico requiere aproximadamente 88 mm de cordón libre antes del disparo; el valor actual `WINCH_SLACK_MS=600` debe validarse y ajustarse antes de hacer saltos con las bandas instaladas.
 - La distancia de avance lateral, los tiempos del cabrestante y otros parámetros requieren calibración en el robot real.
 - La simulación y el gemelo digital sirven de apoyo, pero no sustituyen las comprobaciones físicas.
 
-## 11. Datos por completar
+## 11. Datos de esta revisión
 
-- Versión de firmware y fecha de esta revisión.
-- Procedimiento validado de encendido, inicio, parada y apagado.
-- Alcance y límites de la superficie de prueba.
-- Validar en el robot físico el significado final de los LED y el procedimiento de operación.
-- Fotografías o diagramas de puesta en marcha.
+- **Firmware:** `yoshi_firmware`, ESP-IDF 5.5 y micro-ROS para ROS 2 Jazzy. El repositorio no define un número de versión de firmware; la revisión consultada corresponde al commit `79a3ca0` (21/12/2026).
+- **Secuencia de operación:** encendido, espera de `IDLE`, inicio con BOOT, parada con BOOT y apagado seguro se describen en las secciones 4–6.
+- **Entorno previsto:** prueba de un escalón de aproximadamente 181 mm de altura; el diseño parte de una caja de 25 × 25 × 25 cm y busca disparar a 180–210 mm del peldaño. Son parámetros de diseño y simulación, no una garantía de funcionamiento en cualquier superficie.
+- **Puesta en marcha y montaje:** consultar los dos manuales PDF enlazados en la sección 3 y el [Manual de mantenimiento](Manual_de_mantenimiento.md).

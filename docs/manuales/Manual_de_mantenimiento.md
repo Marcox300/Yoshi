@@ -1,6 +1,6 @@
 # Manual de mantenimiento — yoshi
 
-**Estado: BORRADOR.** Los intervalos y criterios de sustitución deben definirse tras las pruebas físicas.
+Guía de inspección preventiva para el montaje descrito en este proyecto. Los intervalos indicados son comprobaciones por sesión y por evento; no representan una vida útil validada de los componentes.
 
 ## 1. Seguridad antes de intervenir
 
@@ -14,23 +14,23 @@
 - Revisar patas, uniones, barras, tornillos y fijaciones de los motores.
 - Inspeccionar bandas elásticas, cordón del cabrestante, carro, guías, poleas y gancho.
 - Comprobar que los encoders giren con las patas y que sus cables no interfieran con los enlaces móviles.
-- Revisar conectores, aislamiento, polaridad, fijación de la batería y especialmente que los cables estén bien conectados, ya que al mantener las conexiones de los Dupont, puede haber algún cable flojo o suelto.
+- Revisar conectores, aislamiento, polaridad y fijación de la batería. Comprobar especialmente que los conectores Dupont y los empalmes no estén flojos.
 - Limpiar las ventanas de los sensores ToF y comprobar que la IMU esté firmemente fijada.
 - Confirmar que la posición inicial del lanzador coincide con el estado que supone el firmware.
 
 ## 3. Mantenimiento periódico
 
-Definir la periodicidad en horas de uso o ciclos, una vez se disponga de datos de desgaste.
+Realizar la inspección visual indicada antes de cada sesión y repetirla después de un salto, golpe, atasco o transporte. No se dispone de ensayos de vida para fijar una frecuencia de sustitución por horas o ciclos.
 
 | Elemento | Tarea | Intervalo | Criterio de sustitución |
 |---|---|---|---|
-| Patas, barras y uniones | Revisar holguras, grietas y deformación | Por definir | Por definir |
-| Tornillería | Comprobar apriete y fijación | Por definir | Tornillo dañado o unión que no mantiene el ajuste |
+| Patas, barras y uniones | Revisar holguras, grietas y deformación | Antes de cada sesión y después de un golpe o salto | Grieta, deformación o unión con holgura que no se pueda corregir |
+| Tornillería | Comprobar apriete y fijación | Antes de cada sesión y después de un golpe o salto | Tornillo dañado, rosca pasada o unión que no mantiene el ajuste |
 | Bandas elásticas | Revisar cortes, pérdida de elasticidad y longitud | Antes de cada prueba de salto | Daño visible o pérdida de rendimiento |
 | Cordón y cabrestante | Revisar desgaste, bobinado y fijación | Antes de cada prueba de salto | Deshilachado, deslizamiento o bobinado irregular |
 | Servo y gancho | Revisar recorrido libre y enganche | Antes de cada prueba de salto | Atasco, holgura o liberación irregular |
-| Motores y reductoras | Revisar ruido, calentamiento y fijaciones | Por definir | Ruido o temperatura anómalos; movimiento irregular |
-| Encoders | Comprobar lectura y fijación del disco/sensor | Por definir | Lecturas intermitentes o desacopladas |
+| Motores y reductoras | Revisar ruido, calentamiento y fijaciones | Antes de cada sesión y después de una prueba prolongada | Ruido, olor, calentamiento anómalo o movimiento irregular; no hay umbrales térmicos documentados |
+| Encoders | Comprobar lectura y fijación del disco/sensor | Antes de cada sesión y después de un golpe o desmontaje | Lecturas intermitentes, disco desplazado o sensor desacoplado |
 | Sensores ToF e IMU | Limpiar y verificar lecturas | Antes de cada sesión | Lectura ausente o inestable tras revisar cableado |
 | Batería y conexiones | Revisar tensión, conectores y cables | Antes de cada sesión | Hinchamiento, daño, falso contacto o tensión fuera del rango especificado |
 
@@ -61,21 +61,21 @@ Si una revisión requiere manipular el lanzador, descargarlo antes de intervenir
 
 ## 7. Identificación y esquema de alimentación
 
-Dejo una imagen de guia para la conexión de los pines.
+El esquema siguiente coincide con el montaje final. La alimentación usa una batería NiMH de 6 V, un convertidor ajustado a 5 V para la ESP32 y el servo, y la salida de 3,3 V de la ESP32 para la lógica y los sensores. Todas las tierras comparten referencia.
 
 ![Breadboard Wiring Diagram](../../electronics/fritzing/montaje_fritzing.png)
 
-Detalles a destacar:
+Detalles del montaje:
 
-- En nuestro montaje usamos empalmes de cables en vez de regleta de conexión, por lo que en caso de malfuncionamiento deberá revisar la soldadura.
-- Debido a la alta utilización de pines, las señales de Linea de reloj (SCL) y linea de datos (SDA), se juntarán en un unico pin por tipo, usando un bus I2C para su utilización software.
-- Existen 3 canales lineas de voltaje distintas, una primera de 6v (reductor de voltaje y drivers), 5v (esp32 y sg90), 3.3v (sensores, drivers y leds)
+- Hay empalmes soldados; ante un fallo intermitente, revisar primero continuidad, aislamiento y estado de esas uniones.
+- SDA y SCL son líneas compartidas del bus I²C de los dos ToF y la IMU.
+- Los tres niveles de alimentación son la batería de 6 V para VM de los drivers, 5 V regulados para la ESP32 y el servo, y 3,3 V para lógica y sensores. No conectar motores directamente a GPIO.
 
-> Nota: Aclarar que este esquema es una referencia conceptual, en nuestro montaje final hay discrepancias respecto a ello, como los empalmes, pero se respetan las conexiones de los pines.
+El esquema no sustituye la comprobación de polaridad y tensión con multímetro antes de reconectar la batería.
 
 ## 8. Mapa de pines esp32
 
-Pinout según `electronics/prueba_electronica/main/main.c` (firmware `principal`).
+Pinout del montaje final. Las señales de los encoders se conectan como se indica en esta tabla.
 
 | GPIO ESP32 | Destino | Conexión / nota |
 |---|---|---|
@@ -112,33 +112,30 @@ Pinout según `electronics/prueba_electronica/main/main.c` (firmware `principal`
 - **Servo SG90:** rojo = 5V (OUT+ Mini 360), marrón/negro = GND común, naranja = GPIO13.
 - **I2C sensores:** `SDA`=GPIO32, `SCL`=GPIO22, GND común, VCC según módulo (típ. 3V3).
 
-> Nota: la sección 10 indica componentes no conectados en la construcción actual (winch JGA25-370/driver, final de carrera, encoder izquierdo). El mapa refleja el pinout del firmware.
+El pinout de esta tabla describe el montaje físico final. La configuración actual de `yoshi_firmware/include/yoshi/config.hpp` asigna los encoders al revés (izquierdo GPIO36 y derecho GPIO34). Antes de operar con ese firmware, hay que alinear la configuración con el cableado físico o corregir el cableado; no intercambiar señales sin comprobar el sentido de las ruedas.
 
 ## 9. Código de colores
 
-Para facilitar el mantenimiento del circuito, hemos seguido un codigo de colores, con los colores de cables de los que disponiamos: 
-- Rojo -> lineas de 6v, 5v y 3.3v.
-- Negro -> tierra
-- Verde -> motores, SDA
-- Azul -> motores, SCL
-- Amarillo -> lineas de datos sin "pareja"
+Para facilitar el mantenimiento del circuito, se ha seguido este código de colores con los cables disponibles:
+- Rojo: líneas de alimentación de 6 V, 5 V y 3,3 V.
+- Negro: tierra.
+- Verde: motores y SDA.
+- Azul: motores y SCL.
+- Amarillo: líneas de datos sin pareja.
 
 Al no disponer de muchos mas colores, la distinción no es perfecta, pero es muy útil para diferenciar su uso.
 
 ## 10. Estado de componentes
 
-Debido a la imposibilidad de utilizar el JGA27-370, para tensar la goma del saltador, decidimos no usarlos, por lo que nuestra construcción no dispone de la utilización de:
-- JGA27-370
-- Driver correspondiente a JGA27-370
-- Final de carrera
-- Encoder izquierdo
+El montaje final incluye el cabrestante JGA25-370 con su driver TB6612FNG_2, el final de carrera KW12-3 y los dos encoders de las patas indicados en el mapa de pines. La afirmación anterior sobre no disponer del JGA27-370 y del encoder izquierdo corresponde a una configuración previa y queda sustituida por el esquema final.
 
-El encoder se debe al mal estado de los encoders de los que disponíamos, tras soldar 5 encoders, solo conseguimos hacer funcionar 1 y tomamos la decisión de realizar el control con solo uno.
+El firmware actual todavía no lee el KW12-3: `LATCH_PIN` está sin asignar y la carga se controla por tiempo. Tampoco usa un encoder del cabrestante; la presencia de ese encoder en el motor no implica que esté cableado o leído por el firmware.
 
-## 11. Datos por completar
+## 11. Herramientas, valores y repuestos
 
-- Intervalos de mantenimiento basados en ciclos de uso.
-- Pares de apriete, herramientas y lubricantes aprobados.
-- Valores eléctricos nominales y límites de temperatura de los motores.
-- Procedimiento de descarga y almacenamiento seguro del lanzador.
-- Referencias y repuestos recomendados.
+- **Herramientas:** multímetro, llaves Allen métricas y destornilladores/llaves adecuados a la tornillería M1,6–M4 indicada en la [lista de materiales](../mechanical/BOM.md). Aislar la batería antes de usar herramientas sobre el cableado.
+- **Pares de apriete:** el proyecto no especifica pares numéricos. Apretar las uniones hasta eliminar el juego sin deformar las piezas impresas ni dañar roscas; no aplicar un valor de par inventado.
+- **Lubricación:** no lubricar bandas, cordón, superficies de fricción ni sensores. Para rodamientos o reductoras, seguir las indicaciones del fabricante; no hay un lubricante específico aprobado en la documentación del proyecto.
+- **Valores eléctricos documentados:** batería NiMH de 6 V; salida del convertidor a 5 V; lógica a 3,3 V. No se documentan límites térmicos de los motores; detener la prueba ante calentamiento anómalo, olor, ruido o pérdida de fuerza y dejar enfriar antes de revisar.
+- **Descarga y almacenamiento del lanzador:** mantener el equipo apagado y descargar el mecanismo antes de guardarlo. Para descargarlo, elevar el rodillo del gancho con el cabrestante, abrir el gancho con una herramienta no manual y soltar el cordón lentamente hasta que el carro quede abajo. Mantener cara y manos fuera del recorrido; consultar también la [guía de carro, bandas y cordón](../mechanical/CARRIAGE_ASSEMBLY.md).
+- **Repuestos:** consultar cantidades y referencias en la [lista de materiales](../mechanical/BOM.md). Consumibles identificados: tubo de látex, cordón trenzado PE, fusibles, bridas y tornillería; sustituir cualquier pieza dañada por otra de la misma especificación.
