@@ -1,13 +1,13 @@
-# Scaler
+# yoshi
 
-Repositorio del robot saltarín Scaler. Reúne diseño mecánico, electrónica, firmware, simulación y documentación.
+Repositorio del robot saltarín **yoshi** (*Your Obstacle Skipping Hexapod Independent*). Reúne diseño mecánico, electrónica, firmware, simulación y documentación.
 
 ## Estructura
 
 | Carpeta | Contenido |
 |---|---|
 | [`robotica/`](robotica/) | Firmware ESP32 y utilidades micro-ROS. |
-| [`scaler_ws/`](scaler_ws/) | Workspace ROS 2: descripción, simulación Gazebo y bringup. |
+| [`yoshi_ws/`](yoshi_ws/) | Workspace ROS 2: descripción, simulación Gazebo y bringup. |
 | [`models/`](models/) | Fuentes CAD, STL, mallas 3D y archivos preparados para impresión. |
 | [`simulation/`](simulation/) | Simulación MuJoCo, con configuración, modelos y scripts propios. |
 | [`electronics/`](electronics/) | Diseño electrónico, cableado y pruebas. |

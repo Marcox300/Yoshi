@@ -1,4 +1,4 @@
-# Manual de mantenimiento — Scaler
+# Manual de mantenimiento — yoshi
 
 **Estado: BORRADOR.** Los intervalos y criterios de sustitución deben definirse tras las pruebas físicas.
 

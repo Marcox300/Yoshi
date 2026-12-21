@@ -1,0 +1,501 @@
+<?xml version="1.0"?>
+<!--
+  yoshi kinematics, CAD meshes and inertial properties (single source of truth).
+  Exported from jordan.FCStd (Javi/sim/export_meshes.py):
+    - Chassis & sensors in robot frame (x forward, y left, z up from skid bottoms).
+    - Launcher in LauncherAssembly frame (tilted 25 deg forward on the wedge).
+    - Hexapod 6-bar leg mechanisms on left and right sides.
+  Joint names and sensor frame IDs match robotica/yoshi_esp32_microros/yoshi_firmware:
+    Joints: crank_l, crank_r, carriage, latch_servo (+ passive linkage joints & hook_joint)
+    Frames: base_link, imu_link, tof_left_link, tof_right_link
+-->
+<robot name="yoshi" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find yoshi_description)/urdf/materials.xacro"/>
+
+  <!-- Root frame (odom -> base_link, matching RosBridge.cpp child_frame_id).
+       Inertial properties live on fixed child chassis_link so KDL emits zero root-inertia warnings. -->
+  <link name="base_link"/>
+
+  <joint name="chassis_fixed_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Main chassis + battery + electronics + skids + hexapod side frames + N20 motors -->
+  <link name="chassis_link">
+    <inertial>
+      <!-- CAD + params.py composite mass (chassis + welded launcher frame) = 0.85048 kg -->
+      <origin xyz="0.02002 0.00117 0.06722" rpy="0 0 0"/>
+      <mass value="0.850484"/>
+      <inertia ixx="0.003735" ixy="0.000198" ixz="-0.000427"
+               iyy="0.003105" iyz="-0.000042" izz="0.002897"/>
+    </inertial>
+
+    <!-- Visual meshes in base_link / robot frame (CAD: jordan.FCStd) -->
+    <visual name="plate_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/plate.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+    <visual name="wedge_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/wedge.stl"/></geometry>
+      <material name="wedge_grey"/>
+    </visual>
+    <visual name="skid_f_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/skid_f.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+    <visual name="skid_r_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/skid_r.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+    <visual name="battery_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/battery.stl"/></geometry>
+      <material name="battery_yellow"/>
+    </visual>
+    <visual name="esp32_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/esp32.stl"/></geometry>
+      <material name="pcb_green"/>
+    </visual>
+    <visual name="buck_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/buck.stl"/></geometry>
+      <material name="pcb_green"/>
+    </visual>
+    <visual name="imu_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/imu.stl"/></geometry>
+      <material name="pcb_green"/>
+    </visual>
+    <visual name="tof_l_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/tof_l.stl"/></geometry>
+      <material name="pcb_green"/>
+    </visual>
+    <visual name="tof_r_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/tof_r.stl"/></geometry>
+      <material name="pcb_green"/>
+    </visual>
+    <visual name="n20_l_visual">
+      <origin xyz="0.0 -0.000746 0.0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/n20_l.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="n20_r_visual">
+      <origin xyz="0.0 0.000750 0.0" rpy="0 0 0"/>
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/n20_r.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="hx_frame_l_visual">
+      <origin xyz="0.0 0.094002 0.047" rpy="0 0 0"/>
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_frame_l.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+    <visual name="hx_frame_r_visual">
+      <origin xyz="0.0 -0.094002 0.047" rpy="0 0 0"/>
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_frame_r.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+
+    <!-- Clean analytical collisions matching CAD bounding boxes:
+         front & rear skids sit at z = 0.000..0.018 m, chassis body above z = 0.018 m -->
+    <collision name="skid_front_collision">
+      <origin xyz="0.058 0.0 0.009" rpy="0 0 0"/>
+      <geometry><box size="0.012 0.080 0.018"/></geometry>
+    </collision>
+    <collision name="skid_rear_collision">
+      <origin xyz="-0.046 0.0 0.009" rpy="0 0 0"/>
+      <geometry><box size="0.012 0.080 0.018"/></geometry>
+    </collision>
+    <collision name="chassis_plate_collision">
+      <origin xyz="0.0 0.0 0.048" rpy="0 0 0"/>
+      <geometry><box size="0.132 0.140 0.060"/></geometry>
+    </collision>
+    <collision name="hx_frame_l_collision">
+      <origin xyz="0.0 0.094 0.058" rpy="0 0 0"/>
+      <geometry><box size="0.170 0.008 0.056"/></geometry>
+    </collision>
+    <collision name="hx_frame_r_collision">
+      <origin xyz="0.0 -0.094 0.058" rpy="0 0 0"/>
+      <geometry><box size="0.170 0.008 0.056"/></geometry>
+    </collision>
+    <collision name="mast_upper_collision">
+      <origin xyz="0.045 0.0 0.150" rpy="0 0.43633 0"/>
+      <geometry><box size="0.070 0.095 0.120"/></geometry>
+    </collision>
+  </link>
+
+  <!-- ==================== Sensor Frames (matching RosBridge.cpp) ==================== -->
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <!-- CAD: GY-521 MPU6050 center -->
+    <origin xyz="0.045825 0.052361 0.023785" rpy="0 0 0"/>
+  </joint>
+
+  <link name="tof_left_link"/>
+  <joint name="tof_left_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="tof_left_link"/>
+    <!-- CAD: left VL53L0X front face, looking along +X -->
+    <origin xyz="0.07147 0.03988 0.03600" rpy="0 0 0"/>
+  </joint>
+
+  <link name="tof_right_link"/>
+  <joint name="tof_right_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="tof_right_link"/>
+    <!-- CAD: right VL53L0X front face, looking along +X -->
+    <origin xyz="0.07143 -0.04012 0.03605" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ==================== Launcher Frame (welded at 25 deg tilt) ==================== -->
+  <link name="launcher_link">
+    <visual name="launcher_base_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/base.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+    <visual name="launcher_bridge_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/bridge.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+    <visual name="launcher_mast_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/mast.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+    <visual name="launcher_spool_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/spool.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+    <visual name="launcher_rod_l_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/rod_l.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="launcher_rod_r_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/rod_r.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="launcher_motor_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/motor.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="launcher_pulley_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/pulley.stl"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="launcher_bracket_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/bracket.stl"/></geometry>
+      <material name="pla_blue"/>
+    </visual>
+    <visual name="launcher_servo_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/servo.stl"/></geometry>
+      <material name="servo_blue"/>
+    </visual>
+  </link>
+
+  <joint name="launcher_fixed_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="launcher_link"/>
+    <!-- CAD: launcher_to_robot transform from cad_layout.json (25.00 deg forward tilt) -->
+    <origin xyz="0.009604 0.000026 0.061384" rpy="-0.436330 -0.000719 -1.571275"/>
+  </joint>
+
+  <!-- ==================== Jump Carriage (joint: carriage) ==================== -->
+  <!-- 0.0 m = latched/loaded (CARRIAGE_Z_LOADED = 102 mm), 0.081 m = fired downward along -Z -->
+  <link name="carriage_link">
+    <inertial>
+      <!-- CAD + params.py: carriage + 2xLM8SUU + carbon struts + jumpFoot + roller + 1/3 bands = 76.0 g -->
+      <origin xyz="0.00150 -0.00114 -0.03859" rpy="0 0 0"/>
+      <mass value="0.076033"/>
+      <inertia ixx="0.000347" ixy="0.0" ixz="0.0"
+               iyy="0.000415" iyz="0.0" izz="0.000075"/>
+    </inertial>
+    <visual name="carriage_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/carriage.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+    <visual name="struts_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/struts.stl"/></geometry>
+      <material name="rubber"/>
+    </visual>
+    <visual name="jumpfoot_visual">
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/jumpfoot.stl"/></geometry>
+      <material name="rubber"/>
+    </visual>
+    <visual name="lm8suu_l_visual">
+      <origin xyz="-0.042 0.0 0.0" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0077" length="0.017"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <visual name="lm8suu_r_visual">
+      <origin xyz="0.042 0.0 0.0" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0077" length="0.017"/></geometry>
+      <material name="steel"/>
+    </visual>
+    <!-- Rubber jumpFoot sole collision (exact CAD bbox: [-0.0375..0.0375, -0.011..0.011, -0.1726..-0.1575]) -->
+    <collision name="jumpfoot_collision">
+      <origin xyz="0.0 0.0 -0.16505" rpy="0 0 0"/>
+      <geometry><box size="0.074 0.022 0.0151"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="carriage" type="prismatic">
+    <parent link="launcher_link"/>
+    <child link="carriage_link"/>
+    <origin xyz="0.0 0.0 0.102" rpy="0 0 0"/>
+    <axis xyz="0 0 -1"/>
+    <!-- CAD: 0 mm (latched against hook stop) .. +81 mm (CARRIAGE_STROKE_M = 0.081 m in config.hpp) -->
+    <limit lower="0.0" upper="0.081" effort="250.0" velocity="10.0"/>
+    <dynamics damping="0.3" friction="0.2"/>
+  </joint>
+
+  <!-- ==================== Latch Hook & SG90 Servo (joint: latch_servo) ==================== -->
+  <link name="hook_link">
+    <inertial>
+      <origin xyz="0.0 0.0 -0.005" rpy="0 0 0"/>
+      <mass value="0.004"/>
+      <inertia ixx="2.0e-6" ixy="0.0" ixz="0.0" iyy="2.0e-6" iyz="0.0" izz="2.0e-6"/>
+    </inertial>
+    <visual name="hook_visual">
+      <origin xyz="-0.030 0.0155 -0.124" rpy="0 0 0"/>
+      <geometry><mesh filename="package://yoshi_description/meshes/stl/hook.stl"/></geometry>
+      <material name="pla_orange"/>
+    </visual>
+  </link>
+
+  <joint name="hook_joint" type="revolute">
+    <parent link="launcher_link"/>
+    <child link="hook_link"/>
+    <origin xyz="0.030 -0.0155 0.124" rpy="0 0 0"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="0.0" upper="0.60" effort="2.0" velocity="20.0"/>
+    <dynamics damping="0.002"/>
+  </joint>
+
+  <link name="horn_link">
+    <inertial>
+      <origin xyz="0.0 0.0 -0.006" rpy="0 0 0"/>
+      <mass value="0.001"/>
+      <inertia ixx="2.0e-6" ixy="0.0" ixz="0.0" iyy="2.0e-6" iyz="0.0" izz="2.0e-6"/>
+    </inertial>
+    <visual name="horn_hub_visual">
+      <origin xyz="0 0 0" rpy="1.570796 0 0"/>
+      <geometry><cylinder radius="0.0035" length="0.002"/></geometry>
+      <material name="horn_white"/>
+    </visual>
+    <visual name="horn_arm_visual">
+      <origin xyz="0.0004 -0.0 -0.007" rpy="0 -0.061087 0"/>
+      <geometry><cylinder radius="0.0021" length="0.014"/></geometry>
+      <material name="horn_white"/>
+    </visual>
+  </link>
+
+  <joint name="latch_servo" type="revolute">
+    <parent link="launcher_link"/>
+    <child link="horn_link"/>
+    <origin xyz="0.0347 -0.01975 0.149" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <!-- SG90 range: 0.0 rad rest (90 deg), +0.6109 rad (+35 deg) fire -->
+    <limit lower="-0.30" upper="1.20" effort="0.5" velocity="12.0"/>
+    <dynamics damping="0.005"/>
+  </joint>
+
+  <!-- ==================== Hexapod 6-Bar Leg Macro (Left & Right) ==================== -->
+  <xacro:macro name="yoshi_hexapod_side" params="side sy">
+    <xacro:property name="y_mount" value="${sy * 0.094002}"/>
+
+    <!-- 1. Crank driven directly by N20 motor (crank_l / crank_r) -->
+    <link name="crank_${side}_link">
+      <inertial>
+        <origin xyz="0.0025 ${sy * 0.01482} 0.0" rpy="0 0 0"/>
+        <mass value="0.003303"/>
+        <inertia ixx="3.0e-6" ixy="0.0" ixz="0.0" iyy="3.0e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_crank_${side}_visual">
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_crank_${side}.stl"/></geometry>
+        <material name="crank_orange"/>
+      </visual>
+    </link>
+
+    <joint name="crank_${side}" type="revolute">
+      <parent link="base_link"/>
+      <child link="crank_${side}_link"/>
+      <origin xyz="0.0 ${y_mount} 0.047" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <!-- Unbounded multi-turn limits with <limit> required by ros2_control controllers -->
+      <limit lower="-100000.0" upper="100000.0" effort="1.5" velocity="25.0"/>
+      <dynamics damping="0.005" friction="0.005"/>
+    </joint>
+
+    <!-- 2. Middle leg pinned to crank pin P = (0.010, 0, 0) -->
+    <link name="mid_${side}_link">
+      <inertial>
+        <origin xyz="0.0 ${sy * 0.0189} 0.0" rpy="0 0 0"/>
+        <mass value="0.007704"/>
+        <inertia ixx="5.8e-6" ixy="0.0" ixz="0.0" iyy="5.9e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_mid_${side}_visual">
+        <origin xyz="-0.010 0.0 0.0" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_mid_${side}.stl"/></geometry>
+        <material name="leg_gold"/>
+      </visual>
+      <!-- Silicone foot tip (r = 5 mm at F_mid - P) -->
+      <visual name="foot_mid_${side}_visual">
+        <origin xyz="0.006974 ${sy * 0.018012} -0.041417" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+        <material name="rubber"/>
+      </visual>
+      <collision name="foot_mid_${side}_collision">
+        <origin xyz="0.006974 ${sy * 0.018012} -0.041417" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+      </collision>
+    </link>
+
+    <joint name="mid_${side}" type="revolute">
+      <parent link="crank_${side}_link"/>
+      <child link="mid_${side}_link"/>
+      <origin xyz="0.010 0.0 0.0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-100000.0" upper="100000.0" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+
+    <!-- 3. Rear coupling link pinned to crank pin P = (0.010, 0, 0) -->
+    <link name="link_rear_${side}_link">
+      <inertial>
+        <origin xyz="-0.03643 ${sy * 0.014} 0.01843" rpy="0 0 0"/>
+        <mass value="0.003730"/>
+        <inertia ixx="3.0e-6" ixy="0.0" ixz="0.0" iyy="3.0e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_link_rear_${side}_visual">
+        <origin xyz="-0.010 0.0 0.0" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_link_rear_${side}.stl"/></geometry>
+        <material name="link_purple"/>
+      </visual>
+    </link>
+
+    <joint name="link_rear_${side}" type="revolute">
+      <parent link="crank_${side}_link"/>
+      <child link="link_rear_${side}_link"/>
+      <origin xyz="0.010 0.0 0.0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-100000.0" upper="100000.0" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+
+    <!-- 4. Front coupling link pinned to crank pin P = (0.010, 0, 0) -->
+    <link name="link_front_${side}_link">
+      <inertial>
+        <origin xyz="0.0353 ${sy * 0.010} 0.0205" rpy="0 0 0"/>
+        <mass value="0.003730"/>
+        <inertia ixx="3.0e-6" ixy="0.0" ixz="0.0" iyy="3.0e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_link_front_${side}_visual">
+        <origin xyz="-0.010 0.0 0.0" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_link_front_${side}.stl"/></geometry>
+        <material name="link_purple"/>
+      </visual>
+    </link>
+
+    <joint name="link_front_${side}" type="revolute">
+      <parent link="crank_${side}_link"/>
+      <child link="link_front_${side}_link"/>
+      <origin xyz="0.010 0.0 0.0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-100000.0" upper="100000.0" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+
+    <!-- 5. Connector rocker pivoted on frame at D = (0.041, 0, 0.040) -->
+    <link name="conn_${side}_link">
+      <inertial>
+        <origin xyz="-0.01899 ${sy * 0.014} 0.00071" rpy="0 0 0"/>
+        <mass value="0.001309"/>
+        <inertia ixx="2.5e-6" ixy="0.0" ixz="0.0" iyy="2.5e-6" iyz="0.0" izz="2.5e-6"/>
+      </inertial>
+      <visual name="hx_conn_${side}_visual">
+        <origin xyz="-0.041 0.0 -0.040" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_conn_${side}.stl"/></geometry>
+        <material name="rocker_green"/>
+      </visual>
+    </link>
+
+    <joint name="conn_${side}" type="revolute">
+      <parent link="base_link"/>
+      <child link="conn_${side}_link"/>
+      <origin xyz="0.041 ${y_mount} 0.087" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-3.14159" upper="3.14159" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+
+    <!-- 6. Rear leg pivoted on frame at A = (-0.082, 0, 0) -->
+    <link name="rear_${side}_link">
+      <inertial>
+        <origin xyz="0.0 ${sy * 0.0189} 0.0" rpy="0 0 0"/>
+        <mass value="0.007794"/>
+        <inertia ixx="5.0e-6" ixy="0.0" ixz="0.0" iyy="6.2e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_rear_${side}_visual">
+        <origin xyz="0.082 0.0 0.0" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_rear_${side}.stl"/></geometry>
+        <material name="leg_gold"/>
+      </visual>
+      <!-- Silicone foot tip (r = 5 mm at F_rear - A) -->
+      <visual name="foot_rear_${side}_visual">
+        <origin xyz="-0.018147 ${sy * 0.018013} -0.037877" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+        <material name="rubber"/>
+      </visual>
+      <collision name="foot_rear_${side}_collision">
+        <origin xyz="-0.018147 ${sy * 0.018013} -0.037877" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+      </collision>
+    </link>
+
+    <joint name="rear_${side}" type="revolute">
+      <parent link="base_link"/>
+      <child link="rear_${side}_link"/>
+      <origin xyz="-0.082 ${y_mount} 0.047" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-3.14159" upper="3.14159" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+
+    <!-- 7. Front leg pivoted on frame at B = (+0.082, 0, 0) -->
+    <link name="front_${side}_link">
+      <inertial>
+        <origin xyz="0.0 ${sy * 0.0169} 0.0" rpy="0 0 0"/>
+        <mass value="0.008442"/>
+        <inertia ixx="6.6e-6" ixy="0.0" ixz="0.0" iyy="6.3e-6" iyz="0.0" izz="3.0e-6"/>
+      </inertial>
+      <visual name="hx_front_${side}_visual">
+        <origin xyz="-0.082 0.0 0.0" rpy="0 0 0"/>
+        <geometry><mesh filename="package://yoshi_description/meshes/stl/hx_front_${side}.stl"/></geometry>
+        <material name="leg_gold"/>
+      </visual>
+      <!-- Silicone foot tip (r = 5 mm at F_front - B) -->
+      <visual name="foot_front_${side}_visual">
+        <origin xyz="0.000410 ${sy * 0.016661} -0.041998" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+        <material name="rubber"/>
+      </visual>
+      <collision name="foot_front_${side}_collision">
+        <origin xyz="0.000410 ${sy * 0.016661} -0.041998" rpy="0 0 0"/>
+        <geometry><sphere radius="0.005"/></geometry>
+      </collision>
+    </link>
+
+    <joint name="front_${side}" type="revolute">
+      <parent link="base_link"/>
+      <child link="front_${side}_link"/>
+      <origin xyz="0.082 ${y_mount} 0.047" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-3.14159" upper="3.14159" effort="1.5" velocity="40.0"/>
+      <dynamics damping="0.001"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:yoshi_hexapod_side side="l" sy="1"/>
+  <xacro:yoshi_hexapod_side side="r" sy="-1"/>
+
+</robot>

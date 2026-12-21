@@ -1,8 +1,8 @@
-# Manual de usuario — Scaler
+# Manual de usuario — yoshi
 
 ## 1. Descripción
 
-Scaler es un robot hexápodo con un mecanismo de salto diseñado para aproximarse a una escalera, alinearse con el peldaño y superar un escalón mediante un lanzador elástico.
+yoshi es un robot hexápodo con un mecanismo de salto diseñado para aproximarse a una eyoshia, alinearse con el peldaño y superar un escalón mediante un lanzador elástico.
 
 ## 2. Componentes principales
 
@@ -27,7 +27,7 @@ Consulta el [pinout y las conexiones](../../electronics/README.md) y la [descrip
 - Revisar que patas, barras, ruedas de encoder, cabrestante, cordón, bandas elásticas y gancho estén montados y sin daños visibles.
 - Confirmar que la batería y las conexiones de alimentación estén aseguradas.
 - Mantener el interruptor principal apagado al conectar la ESP32 por USB.
-- Comprobar que los sensores estén despejados y que el robot tenga una escalera o superficie de prueba adecuada delante.
+- Comprobar que los sensores estén despejados y que el robot tenga una eyoshia o superficie de prueba adecuada delante.
 - El firmware actual considera que el mecanismo de salto arranca cargado. El final de carrera está sin asignar; comprobar físicamente el estado del mecanismo antes de iniciar.
 
 En este manual, **cargar la catapulta** significa colocar la catapulta y sus dos barras. Hazlo únicamente justo antes del uso y con sumo cuidado.
@@ -40,7 +40,7 @@ En este manual, **cargar la catapulta** significa colocar la catapulta y sus dos
 4. Pulsar el botón BOOT de la ESP32 para iniciar la misión.
 5. Dejar libre el recorrido mientras el robot se aproxima, detecta y alinea con el peldaño, aparca las patas y ejecuta el salto.
 
-El comportamiento exacto puede depender de la versión cargada en la ESP32. Consulta la [configuración actual del firmware](../../robotica/scaler_esp32_microros/scaler_firmware/README.md).
+El comportamiento exacto puede depender de la versión cargada en la ESP32. Consulta la [configuración actual del firmware](../../robotica/yoshi_esp32_microros/yoshi_firmware/README.md).
 
 ## 6. Parada y fin de uso
 
@@ -51,16 +51,16 @@ El comportamiento exacto puede depender de la versión cargada en la ESP32. Cons
 
 ## 7. Estados, indicadores y topics de ROS 2
 
-El firmware publica el estado de la misión en `/scaler/mission/state` y el estado del mecanismo de salto en `/scaler/jump/state`. Ambos son mensajes `std_msgs/msg/Int8`, publicados aproximadamente a 2 Hz. Los valores corresponden a los estados enumerados abajo; `INIT` indica inicialización, `IDLE` que está listo, `DONE` que acabó la misión y `ERROR` que se detuvo por un fallo o una parada. Ante `ERROR`, consulta los logs y la causa antes de volver a iniciar.
+El firmware publica el estado de la misión en `/yoshi/mission/state` y el estado del mecanismo de salto en `/yoshi/jump/state`. Ambos son mensajes `std_msgs/msg/Int8`, publicados aproximadamente a 2 Hz. Los valores corresponden a los estados enumerados abajo; `INIT` indica inicialización, `IDLE` que está listo, `DONE` que acabó la misión y `ERROR` que se detuvo por un fallo o una parada. Ante `ERROR`, consulta los logs y la causa antes de volver a iniciar.
 
 | Topic | Tipo | Contenido |
 |---|---|---|
-| `/scaler/mission/state` | `std_msgs/msg/Int8` | Misión: 0 `INIT`, 1 `IDLE`, 2 `APPROACH`, 3 `AVOID`, 4 `ALIGN`, 5 `PARK`, 6 `ARM`, 7 `FIRE`, 8 `FLIGHT`, 9 `LAND_CHECK`, 10 `REWIND`, 11 `DONE`, 12 `ERROR`, 13 `SCAN`, 14 `SIDESTEP`. |
-| `/scaler/jump/state` | `std_msgs/msg/Int8` | Mecanismo: 0 `UNKNOWN`, 1 `LOADING`, 2 `SLACKING`, 3 `READY`, 4 `FIRING`, 5 `AIRBORNE`, 6 `FAULT`. |
-| `/scaler/joint_states` | `sensor_msgs/msg/JointState` | Posiciones de manivelas, carro del lanzador y servo, además de índices de los encoders. |
-| `/scaler/odom` | `nav_msgs/msg/Odometry` | Estimación de la posición y orientación del robot. |
-| `/scaler/imu/data` | `sensor_msgs/msg/Imu` | Orientación, aceleración y velocidad angular de la IMU. |
-| `/scaler/range/left`, `/scaler/range/right` | `sensor_msgs/msg/Range` | Distancias medidas por los sensores ToF izquierdo y derecho. |
+| `/yoshi/mission/state` | `std_msgs/msg/Int8` | Misión: 0 `INIT`, 1 `IDLE`, 2 `APPROACH`, 3 `AVOID`, 4 `ALIGN`, 5 `PARK`, 6 `ARM`, 7 `FIRE`, 8 `FLIGHT`, 9 `LAND_CHECK`, 10 `REWIND`, 11 `DONE`, 12 `ERROR`, 13 `SCAN`, 14 `SIDESTEP`. |
+| `/yoshi/jump/state` | `std_msgs/msg/Int8` | Mecanismo: 0 `UNKNOWN`, 1 `LOADING`, 2 `SLACKING`, 3 `READY`, 4 `FIRING`, 5 `AIRBORNE`, 6 `FAULT`. |
+| `/yoshi/joint_states` | `sensor_msgs/msg/JointState` | Posiciones de manivelas, carro del lanzador y servo, además de índices de los encoders. |
+| `/yoshi/odom` | `nav_msgs/msg/Odometry` | Estimación de la posición y orientación del robot. |
+| `/yoshi/imu/data` | `sensor_msgs/msg/Imu` | Orientación, aceleración y velocidad angular de la IMU. |
+| `/yoshi/range/left`, `/yoshi/range/right` | `sensor_msgs/msg/Range` | Distancias medidas por los sensores ToF izquierdo y derecho. |
 
 El código acordado para los LED azul y rojo es:
 
@@ -78,7 +78,7 @@ Los LED dan una indicación resumida. Para conocer el estado exacto, consulta lo
 
 ## 8. Gemelo digital
 
-El gemelo digital representa en Gazebo y RViz2 el movimiento y la postura del robot real. En modo espejo recibe la telemetría de la ESP32 mediante micro-ROS y los topics `/scaler/*`: las articulaciones y encoders mueven el modelo, mientras que la odometría y la IMU actualizan su pose y orientación. Los estados de misión y salto se reciben para mostrar en qué fase se encuentra el robot. Este modo es de visualización y supervisión: no envía órdenes al robot físico ni sustituye las comprobaciones reales.
+El gemelo digital representa en Gazebo y RViz2 el movimiento y la postura del robot real. En modo espejo recibe la telemetría de la ESP32 mediante micro-ROS y los topics `/yoshi/*`: las articulaciones y encoders mueven el modelo, mientras que la odometría y la IMU actualizan su pose y orientación. Los estados de misión y salto se reciben para mostrar en qué fase se encuentra el robot. Este modo es de visualización y supervisión: no envía órdenes al robot físico ni sustituye las comprobaciones reales.
 
 Conecta la ESP32 y, en una terminal con ROS 2 Jazzy, inicia el agente micro-ROS:
 
@@ -90,13 +90,13 @@ ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888
 Con el workspace de ROS 2 compilado, abre otra terminal, carga el entorno del workspace y ejecuta:
 
 ```bash
-cd scaler_ws
+cd yoshi_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
-ros2 launch scaler_bringup simulation.launch.py mode:=twin
+ros2 launch yoshi_bringup simulation.launch.py mode:=twin
 ```
 
-El launch abre Gazebo y RViz2 en modo espejo. La ESP32 debe estar encendida y publicando sus topics. Para ver los tipos, valores y frecuencias con más detalle, consulta el [README del gemelo digital](../../scaler_ws/src/scaler_twin/README.md) y el [README del workspace ROS 2](../../scaler_ws/README.md).
+El launch abre Gazebo y RViz2 en modo espejo. La ESP32 debe estar encendida y publicando sus topics. Para ver los tipos, valores y frecuencias con más detalle, consulta el [README del gemelo digital](../../yoshi_ws/src/yoshi_twin/README.md) y el [README del workspace ROS 2](../../yoshi_ws/README.md).
 
 ## 9. Teleoperación para pruebas de electrónica
 
