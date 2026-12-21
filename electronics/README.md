@@ -15,19 +15,21 @@ Electronic design and wiring for the robot, divided into the breadboard prototyp
 
 | Component | Signal / Function | ESP32 Pin |
 | :--- | :--- | :--- |
-| **`TB6612FNG_1` (N20 izquierdo - Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D21` / `D26` / `D27` |
-| **`TB6612FNG_1` (N20 derecho - Canal B)** | `PWMB` / `BIN1` / `BIN2` | `D18` / `D19` / `D23` |
-| **Encoders N20 izquierdo / derecho** | `A` / `B` | `D34` / `D33` ; `D14` / `D15` |
-| **`TB6612FNG_2` (JGA25-370 cabrestante, Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D4` / `D5` / `D2` |
-| **Encoder JGA25-370** | `A` / `B` | `VP (GPIO36)` / `VN (GPIO39)` |
-| **`SG90` Servo** | PWM Signal | `D13` |
-| **I2C Bus (`VL53L0X` ×2 & `GY-85`)** | `SDA` / `SCL` | `D32` / `D22` |
-| **`VL53L0X` Sensors (Boot Control)** | `XSHUT` (Sensor 1 / Sensor 2) | `RX2` (`GPIO16`) / `TX2` (`GPIO17`) |
+| **`TB6612FNG_1` (N20 izquierdo - Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D21` (`GPIO21`) / `D26` (`GPIO26`) / `D27` (`GPIO27`) |
+| **`TB6612FNG_1` (N20 derecho - Canal B)** | `PWMB` / `BIN1` / `BIN2` | `D18` (`GPIO18`) / `D19` (`GPIO19`) / `D23` (`GPIO23`) |
+| **Encoder N20 izquierdo (`ITR9608`)** | Collector pulse output (1 ch, 10 kΩ pull-up to `3.3V`) | `D34` (`GPIO34`) |
+| **Encoder N20 derecho (`ITR9608`)** | Collector pulse output (1 ch, 10 kΩ pull-up to `3.3V`) | `VP` (`GPIO36`) |
+| **`TB6612FNG_2` (JGA25-370 cabrestante, Canal A)** | `PWMA` / `AIN1` / `AIN2` | `D4` (`GPIO4`) / `D5` (`GPIO5`) / `D2` (`GPIO2`) |
+| **Encoder JGA25-370** | — | Sin conectar |
+| **`SG90` Servo** | PWM Signal (50 Hz) | `D13` (`GPIO13`) |
+| **I2C Bus (`VL53L0X` ×2 & `GY-85`)** | `SDA` / `SCL` | `D32` (`GPIO32`) / `D22` (`GPIO22`) |
+| **`VL53L0X` Sensors (Boot Control)** | `XSHUT` (Izquierdo / Derecho) | `RX2` (`GPIO16`) / `TX2` (`GPIO17`) |
+| **Motion Status LED (LED marcha)** | Digital output (330 Ω resistor; steady fwd/rev, blinks turning) | `D33` (`GPIO33`) |
+| **Power-On LED (LED encendido)** | Digital output (330 Ω resistor; active on app boot) | `D14` (`GPIO14`) |
+| **micro-ROS Status LED (optional)** | Digital output (330 Ω resistor) | `D12` (`GPIO12`) |
 | **`KW10` (`KW12-3`) Microswitch** | Limit switch signal | Sin asignar por ahora |
-| **Status LED** | Digital output (with 330 Ω resistor) | `D12` |
-| **Start / stop button** | On-board `BOOT` button | `GPIO0` |
 
-*(This table follows `prueba_electronica/tests/dos_motores_uros_main.c`; the firmware uses the same assignments for the tested components. The final de carrera has no GPIO assigned in the firmware for now. The KiCad board has different connections, including `N20_1` `PWMA` on `D25` and the latch switch on `D35`.)*
+*(This table follows `prueba_electronica/main/main.c` and `prueba_electronica/pc_control_motores.py`. Each `ITR9608` optical encoder connects pin 1 (IR LED anode) to `3.3V` via 330 Ω, pins 2 & 4 (cathode & emitter) to `GND`, and pin 3 (collector) to `GPIO34` / `GPIO36` with an external 10 kΩ pull-up to `3.3V` (`GPIO34` and `GPIO36` are input-only without internal pull-ups). The JGA25-370 encoder and limit switch are unconnected. The KiCad board uses an earlier pin mapping.)*
 
 ## Power Architecture (3 Voltage Rails)
 
@@ -47,7 +49,7 @@ The circuit separates power into **3 independent rails** to isolate motor power 
 3. **Logic Rail — `3.3V`:**
    - **Source:** Internal ESP32 voltage regulator (`3V3` pin).
    - **Distribution:** Lower red rail of the breadboard.
-   - **Powers:** All low-power logic electronics: `VCC` and `STBY` pins on both `TB6612FNG` drivers, I2C sensors (`VL53L0X` ×2 and `GY-85`), motor encoders, the limit switch pull-up resistor, and the system power-on LED.
+   - **Powers:** All low-power logic electronics: `VCC` and `STBY` pins on both `TB6612FNG` drivers, I2C sensors (`VL53L0X` ×2 and `GY-85`), `ITR9608` optical encoders (and their 10 kΩ pull-up resistors), and the status LEDs.
 
 ## Switches
 
@@ -65,7 +67,7 @@ If overheating or thermal shutdown occurs during real load testing, **Channels A
 
 ## Note on ToF Sensors (`VL53L0X`)
 
-Both `VL53L0X` sensors share the same I2C bus (`SDA=GPIO25`, `SCL=GPIO22`) and come with the **same default I2C address (`0x29`)**, which causes an address collision if both boot simultaneously.
+Both `VL53L0X` sensors share the same I2C bus (`SDA=GPIO32`, `SCL=GPIO22`) and come with the **same default I2C address (`0x29`)**, which causes an address collision if both boot simultaneously.
 
 To prevent this, their **`XSHUT`** pins are connected to **`RX2` (`GPIO16`)** and **`TX2` (`GPIO17`)**. The firmware initialization must follow this sequence:
 
