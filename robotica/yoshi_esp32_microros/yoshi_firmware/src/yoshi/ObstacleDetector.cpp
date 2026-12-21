@@ -25,7 +25,7 @@ float ObstacleDetector::Channel::push(uint16_t raw, const float* table)
     return std::max(std::min(a, b), std::min(std::max(a, b), c));
 }
 
-ObstacleInfo ObstacleDetector::evaluate(uint16_t l, uint16_t r, uint32_t seq)
+ObstacleInfo ObstacleDetector::evaluate(uint16_t l, uint16_t r, uint32_t seq, bool moving)
 {
     if (!init_ || seq != seq_) {                       // solo las lecturas nuevas entran en la mediana
         ml_ = cl_.push(l, cfg::TOF_L_RAW);
@@ -36,21 +36,26 @@ ObstacleInfo ObstacleDetector::evaluate(uint16_t l, uint16_t r, uint32_t seq)
     fl_ += cfg::TOF_FILTER * (ml_ - fl_);
     fr_ += cfg::TOF_FILTER * (mr_ - fr_);
 
+    movingHold_ = moving ? 6 : std::max(movingHold_ - 1, 0);   // 0.3 s a 20 Hz para que el chasis se asiente
+    float thr = movingHold_ > 0 ? cfg::TOF_DISAGREE_MOVING_MM : cfg::TOF_DISAGREE_MM;
+    float good = cfg::TOF_TRUST_LEFT ? fl_ : fr_, doubtful = cfg::TOF_TRUST_LEFT ? fr_ : fl_;
+
     ObstacleInfo o;
-    o.leftRaw = fl_;
-    o.leftOk = !(cfg::TOF_DISAGREE_MM > 0 && fr_ - fl_ > cfg::TOF_DISAGREE_MM);
-    float l2 = o.leftOk ? fl_ : fr_;
-    o.distLeft = l2;
-    o.distRight = fr_;
-    o.minDist = std::min(l2, fr_);
-    o.gapMm = 0.5f * (l2 + fr_) - cfg::TOF_FRONT_OFFSET_MM;
-    o.angle = std::atan2(l2 - fr_, cfg::TOF_SEPARATION_MM);
-    o.blockedLeft = l2 < cfg::OBSTACLE_MM;
-    o.blockedRight = fr_ < cfg::OBSTACLE_MM;
+    o.rawLeft = fl_;
+    o.rawRight = fr_;
+    o.bothOk = !(thr > 0 && good - doubtful > thr);        // el dudoso ve mucho mas cerca: suelo
+    float L = fl_, R = fr_;
+    if (!o.bothOk) (cfg::TOF_TRUST_LEFT ? R : L) = good;
+    o.distLeft = L;
+    o.distRight = R;
+    o.minDist = std::min(L, R);
+    o.gapMm = 0.5f * (L + R) - cfg::TOF_FRONT_OFFSET_MM;
+    o.angle = std::atan2(L - R, cfg::TOF_SEPARATION_MM);
+    o.blockedLeft = L < cfg::OBSTACLE_MM;
+    o.blockedRight = R < cfg::OBSTACLE_MM;
     o.blocked = o.blockedLeft || o.blockedRight;
     // ambos ven algo cercano y parecido -> superficie plana ancha (un muro tambien lo parece)
-    o.looksLikeRiser = l2 < cfg::RISER_DETECT_MM && fr_ < cfg::RISER_DETECT_MM &&
-                       std::fabs(l2 - fr_) < cfg::RISER_DIFF_MM;
+    o.looksLikeRiser = L < cfg::RISER_DETECT_MM && R < cfg::RISER_DETECT_MM && std::fabs(L - R) < cfg::RISER_DIFF_MM;
     return o;
 }
 

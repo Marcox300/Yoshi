@@ -15,6 +15,11 @@ public:
     void holdPhase(bool on) { lock_ = on; }    // mantiene las manivelas a media vuelta
     void parkLegs();
     bool legsParked() const { return parked_; }
+    bool moving() const                        // las patas se mueven (el chasis cabecea)
+    {
+        return mode_ == Mode::PARK || (mode_ == Mode::TANK && (cmdL_ > 0.02f || cmdL_ < -0.02f ||
+                                                               cmdR_ > 0.02f || cmdR_ < -0.02f));
+    }
     void update(float dt);                     // 100 Hz
     float crankL() const { return qL_; }
     float crankR() const { return qR_; }

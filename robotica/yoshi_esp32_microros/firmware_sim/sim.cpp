@@ -63,8 +63,10 @@ struct Plant {
     std::mt19937 rng{1};
     double noiseMm = 3;
     bool measuredTof = false;   // reproduce los errores medidos en banco (inverso de las tablas de config.hpp)
-    double leftFloorMm = 0, leftFloorProb = 0;   // ToF izquierdo inclinado: a veces ve el suelo a esta distancia
-    double rightDropProb = 0;                    // ToF derecho: probabilidad de lectura vacia
+    // ToF inclinado (tiltSide +1 izq, -1 der, 0 ninguno): a veces ve el suelo a floorMm, mas a menudo andando
+    // (el chasis cabecea). El otro sensor da lecturas vacias con probabilidad dropProb.
+    int tiltSide = 0;
+    double floorMm = 0, floorStill = 0, floorMoving = 0, dropProb = 0;
     static constexpr double WMAX = 8.3, TRACK = 0.10;
     static inline double DEAD = 0.2;          // duty por debajo del cual el motor no mueve las patas (SIM_DEADBAND)
     double yawRate = 0;
@@ -108,8 +110,11 @@ struct Plant {
         }
         double mm = best * 1000;
         std::uniform_real_distribution<double> u01(0, 1);
-        if (side > 0 && leftFloorMm > 0 && u01(rng) < leftFloorProb) mm = std::min(mm, leftFloorMm);
-        if (side < 0 && u01(rng) < rightDropProb) return TOF_INVALID;
+        if (tiltSide != 0 && side == tiltSide) {
+            bool moving = std::fabs(wL) + std::fabs(wR) > 0.5;
+            if (u01(rng) < (moving ? floorMoving : floorStill)) mm = std::min(mm, floorMm);
+        }
+        if (tiltSide != 0 && side == -tiltSide && u01(rng) < dropProb) return TOF_INVALID;
         if (measuredTof && mm < 2000)
             mm = cfg::interpTable(mm, cfg::TOF_REAL, side > 0 ? cfg::TOF_L_RAW : cfg::TOF_R_RAW, cfg::TOF_CAL_N);
         mm += std::normal_distribution<double>(0, noiseMm)(rng);
@@ -128,7 +133,8 @@ struct Scenario {
     bool expectDone = true;
     bool measuredTof = true;    // false = ToF perfectos (no casan con las tablas de config.hpp)
     std::vector<double> rewindPresses = {};   // segundos desde la primera entrada en REWIND (no dependen de CRUISE)
-    double leftFloorMm = 0, leftFloorProb = 0, rightDropProb = 0;   // fallos de los ToF (ver Plant)
+    int tiltSide = 0;                                                   // fallos de los ToF (ver Plant)
+    double floorMm = 0, floorStill = 0, floorMoving = 0, dropProb = 0;
 };
 
 static const char* MS[] = {"INIT", "IDLE", "APPROACH", "AVOID", "ALIGN", "PARK", "ARM", "FIRE", "FLIGHT",
@@ -156,7 +162,8 @@ static MissionState run(const Scenario& sc, bool verbose)
     p.segs = sc.segs;
     p.th = sc.th0;
     p.measuredTof = sc.measuredTof;
-    p.leftFloorMm = sc.leftFloorMm; p.leftFloorProb = sc.leftFloorProb; p.rightDropProb = sc.rightDropProb;
+    p.tiltSide = sc.tiltSide; p.floorMm = sc.floorMm; p.floorStill = sc.floorStill; p.floorMoving = sc.floorMoving;
+    p.dropProb = sc.dropProb;
 
     uint64_t lastImuUs = 0;
     uint32_t n = 0;
@@ -269,9 +276,11 @@ int main(int argc, char** argv)
         {"box 30 cm offset left, wall at 1.5 m", {{0.6, -0.05, 0.6, 0.25}, {1.5, -2, 1.5, 2}}, 0.0, {1.0}, 150, true},
         {"wall ahead, robot -12 deg off", {wall}, -0.21, {1.0}, 120, true},
         {"nothing ahead", {}, 0.0, {1.0}, 100, false},
-        // ToF izquierdo inclinado (40 % de las lecturas ven el suelo a 22 cm) y derecho con 15 % de lecturas vacias
-        {"tilted left ToF + right dropouts", {wall}, 0.0, {1.0}, 120, true, true, {}, 220, 0.4, 0.15},
-        {"tilted left ToF + right dropouts, 12 deg off", {wall}, 0.21, {1.0}, 120, true, true, {}, 220, 0.4, 0.15},
+        // ToF derecho inclinado: ve el suelo a 22 cm en el 60 % de las lecturas andando y el 10 % parado;
+        // el izquierdo (el fiable) da un 15 % de lecturas vacias
+        {"tilted right ToF + left dropouts", {wall}, 0.0, {1.0}, 120, true, true, {}, -1, 220, 0.10, 0.60, 0.15},
+        {"tilted right ToF + left dropouts, 12 deg off", {wall}, 0.21, {1.0}, 120, true, true, {}, -1, 220, 0.10, 0.60, 0.15},
+        {"tilted right ToF + left dropouts, -12 deg off", {wall}, -0.21, {1.0}, 120, true, true, {}, -1, 220, 0.10, 0.60, 0.15},
     };
     int fails = 0;
     for (auto& s : sc) {

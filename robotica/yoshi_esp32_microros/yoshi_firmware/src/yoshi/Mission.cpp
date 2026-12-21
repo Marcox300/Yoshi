@@ -38,12 +38,20 @@ bool Mission::turnToYaw(float target)
     return false;
 }
 
+static const char* ignoredTag(const ObstacleInfo& ob)
+{
+    if (ob.bothOk) return "";
+    return cfg::TOF_TRUST_LEFT ? " (derecho ignorado)" : " (izquierdo ignorado)";
+}
+
 bool Mission::scanMatches(float a, const ObstacleInfo& ob) const
 {
     float m = (scanM0_ + cfg::TOF_X_MM) / std::max(std::cos(a), 0.3f) - cfg::TOF_X_MM;
     float dl = 0.5f * cfg::TOF_SEPARATION_MM * std::tan(a);
-    bool leftFits = !ob.leftOk || std::fabs(ob.distLeft - (m + dl)) < cfg::SCAN_TOL_MM;   // ignorado: no cuenta
-    return leftFits && std::fabs(ob.distRight - (m - dl)) < cfg::SCAN_TOL_MM;
+    bool leftFits = std::fabs(ob.distLeft - (m + dl)) < cfg::SCAN_TOL_MM;
+    bool rightFits = std::fabs(ob.distRight - (m - dl)) < cfg::SCAN_TOL_MM;
+    if (!ob.bothOk) return cfg::TOF_TRUST_LEFT ? leftFits : rightFits;   // el ignorado no cuenta
+    return leftFits && rightFits;
 }
 
 // Mide a +25, -25 y 0 grados. Las tres medidas deben encajar con un muro plano a la distancia inicial.
@@ -64,8 +72,8 @@ void Mission::updateScan(bool entry, const ObstacleInfo& ob)
 
     float a = wrapPi(att_.yaw() - scanYaw_);
     bool ok = scanMatches(a, ob);
-    ESP_LOGI(TAG, "SCAN %+.0f deg: L/R = %.0f%s/%.0f mm (m0 %.0f) %s", a * 57.29578f, ob.leftRaw,
-             ob.leftOk ? "" : "(ignorado)", ob.distRight,
+    ESP_LOGI(TAG, "SCAN %+.0f deg: L/R = %.0f/%.0f mm%s (m0 %.0f) %s", a * 57.29578f, ob.rawLeft, ob.rawRight,
+             ignoredTag(ob),
              scanM0_, ok ? "encaja" : "NO encaja");
     if (!ok) scanOk_ = false;
     if (phase_ < 2) scanM_[phase_] = 0.5f * (ob.distLeft + ob.distRight);
@@ -113,15 +121,15 @@ void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
     split_ = 0;
 
     float yaw = att_.yaw();
-    if (ob.leftOk && std::fabs(att_.last().gz) < cfg::ALIGN_EST_MAX_RATE_DPS) {   // angulo solo con los dos ToF
+    if (ob.bothOk && std::fabs(att_.last().gz) < cfg::ALIGN_EST_MAX_RATE_DPS) {   // angulo solo con los dos ToF
         float meas = yaw - ob.angle;                         // + izq lejos -> la normal queda a la derecha
         wallYaw_ = (wallYawOk_ && !wallYawGuess_) ? wallYaw_ + cfg::ALIGN_EST_GAIN * wrapPi(meas - wallYaw_) : meas;
         wallYawOk_ = true;
         wallYawGuess_ = false;
     }
     if (!wallYawOk_) {
-        if (ob.leftOk) { drive_.stop(); return; }                       // girando aun: espera a medir el angulo
-        wallYaw_ = headingRef_;                                          // sin el izquierdo: rumbo de APPROACH
+        if (ob.bothOk) { drive_.stop(); return; }                       // girando aun: espera a medir el angulo
+        wallYaw_ = headingRef_;                                          // con un solo ToF: rumbo de APPROACH
         wallYawOk_ = wallYawGuess_ = true;                               // hasta la primera medida con los dos
     }
 
@@ -144,8 +152,8 @@ void Mission::updateAlign(bool entry, const ObstacleInfo& ob)
         v = eGap > 0 ? cfg::SLOW : -cfg::SLOW;
     drive_.drive(v, w);
     if (++logCnt_ % 10 == 0)                                            // 2 Hz: por que sigue en ALIGN
-        ESP_LOGI(TAG, "ALIGN L/R %.0f%s/%.0f mm gap %.0f (%.0f-%.0f) rumbo %+.1f deg (tol %.1f) v %.2f w %+.2f", ob.leftRaw,
-                 ob.leftOk ? "" : "(ignorado)", ob.distRight, ob.gapMm, cfg::FIRE_GAP_MIN_MM, cfg::FIRE_GAP_MAX_MM, eYaw * 57.29578f,
+        ESP_LOGI(TAG, "ALIGN L/R %.0f/%.0f mm%s gap %.0f (%.0f-%.0f) rumbo %+.1f deg (tol %.1f) v %.2f w %+.2f",
+                 ob.rawLeft, ob.rawRight, ignoredTag(ob), ob.gapMm, cfg::FIRE_GAP_MIN_MM, cfg::FIRE_GAP_MAX_MM, eYaw * 57.29578f,
                  cfg::ALIGN_ANGLE_TOL_RAD * 57.29578f, v, w);
 }
 
@@ -196,7 +204,7 @@ void Mission::update(float dt)
         else if (st_ != MissionState::INIT) { ESP_LOGW(TAG, "parada por boton"); go(MissionState::ERROR); }
     }
     RobotData s = state_.get();
-    ObstacleInfo ob = obs_.evaluate(s.tofL, s.tofR, s.tofSeq);
+    ObstacleInfo ob = obs_.evaluate(s.tofL, s.tofR, s.tofSeq, drive_.moving());
     bool e = entry_;
     entry_ = false;
     t_ += dt;

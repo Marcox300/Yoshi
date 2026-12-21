@@ -79,11 +79,12 @@ Definidos en `include/yoshi/config.hpp`; si se repite un GPIO o se pone una sali
   frena el bloqueo de fase) se sube a ese valor; por debajo los N20 zumban sin mover las patas y ALIGN se quedaba
   quieto hasta su timeout. Mídelo: baja la potencia en `pc_control_motores` hasta que el robot no gire en sitio y suma 0,05.
 - ToF mas robustos (`ObstacleDetector`): mediana de las 3 ultimas lecturas de cada sensor (quita picos sueltos),
-  un sensor sin lectura conserva la ultima hasta `TOF_HOLD_READINGS` lecturas, y si el izquierdo ve mas de
-  `TOF_DISAGREE_MM` (100 mm) mas cerca que el derecho se toma como falso (inclinado, ve el suelo) y se usa el
-  derecho para los dos hasta que vuelvan a coincidir; mientras, ALIGN usa el rumbo de APPROACH. El log marca
-  `L/R 220(ignorado)/1200`. Si el izquierdo ve el suelo *siempre* no hay arreglo por software: entre 22 y 32 cm
-  su lectura parece una pared; hay que enderezarlo (mejor un par de grados hacia arriba).
+  un sensor sin lectura conserva la ultima hasta `TOF_HOLD_READINGS` lecturas, y si el sensor dudoso (el derecho,
+  inclinado: `TOF_TRUST_LEFT = true`) ve mas de `TOF_DISAGREE_MM` (100 mm parado) mas cerca que el fiable se toma
+  como suelo y se usa el fiable para los dos hasta que vuelvan a coincidir; mientras, ALIGN usa el rumbo de APPROACH.
+  Andando el chasis cabecea y el dudoso ve el suelo mas a menudo: el umbral baja a `TOF_DISAGREE_MOVING_MM` (60 mm)
+  mientras las patas se mueven y 0,3 s despues. El log marca `L/R 1200/220 mm (derecho ignorado)`. Si el dudoso ve
+  el suelo *siempre* no hay arreglo por software (cerca del riser su lectura parece una pared): enderezalo.
 - En ALIGN el monitor serie saca cada 0,5 s `ALIGN L/R ... gap ... rumbo ... v ... w ...`: distancias, error de rumbo
   y ordenes de avance (v) y giro (w), antes de aplicar `DRIVE_MIN_DUTY`.
 - ALIGN se cuadra con el giroscopio: promedia el rumbo de la pared (yaw - angulo de los ToF) y gira hasta él mientras

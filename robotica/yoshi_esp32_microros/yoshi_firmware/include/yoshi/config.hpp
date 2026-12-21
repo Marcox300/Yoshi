@@ -110,10 +110,14 @@ constexpr float TOF_FILTER = 0.5f;                 // EMA (1 = sin filtro)
 // Robustez de los ToF (ObstacleDetector):
 // - mediana de las 3 ultimas lecturas de cada sensor: quita un pico suelto ("muy cerca" o "nada");
 // - un sensor sin lectura conserva su ultimo valor hasta TOF_HOLD_READINGS lecturas (~0.13 s cada una);
-// - si aun asi discrepan mas de TOF_DISAGREE_MM y el que ve mas cerca es el izquierdo (inclinado: ve el
-//   suelo), se usa el derecho para los dos hasta que vuelvan a coincidir. 0 = desactivado.
+// - si aun asi el sensor dudoso (inclinado: ve el suelo) ve mas de TOF_DISAGREE_MM mas cerca que el fiable,
+//   se ignora y se usa el fiable para los dos hasta que vuelvan a coincidir. Andando el chasis cabecea y el
+//   dudoso ve el suelo mas a menudo: el umbral baja a TOF_DISAGREE_MOVING_MM (y 0.3 s despues de parar).
+//   0 = desactivado.
 constexpr int   TOF_HOLD_READINGS = 3;
-constexpr float TOF_DISAGREE_MM = 100.0f;                                                              // MEDIR
+constexpr bool  TOF_TRUST_LEFT = true;             // true: el izquierdo es el fiable, el derecho el inclinado
+constexpr float TOF_DISAGREE_MM = 100.0f;          // parado                                           // MEDIR
+constexpr float TOF_DISAGREE_MOVING_MM = 60.0f;    // andando                                          // MEDIR
 
 // ------------------------------------------------------------------ IMU
 constexpr float COMP_ALPHA = 0.98f;                // filtro complementario
